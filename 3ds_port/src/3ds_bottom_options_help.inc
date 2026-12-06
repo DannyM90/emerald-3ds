@@ -42,6 +42,14 @@ static const OptHelp sOptHelp[] = {
         "A tela da BOLSA mostra seus itens sem pausar o jogo. Usar um item abre a bolsa original.",
         "Der BEUTEL-Bildschirm zeigt deine Items, ohne das Spiel anzuhalten. Ein Item zu benutzen öffnet den Originalbeutel.",
         "ゲームを とめずに バッグの どうぐを みられます. どうぐを つかうと もとの バッグが ひらきます.")},
+    {"live_pokenav", 0, CTR_TEXT(
+        "The POKéNAV screen shows conditions, ribbons and Match Call without pausing the game. Making a call opens the original PokéNav.",
+        "La pantalla POKéNAV muestra estados, cintas y el Teléfono sin pausar el juego. Hacer una llamada abre el PokéNav original.",
+        "L'écran POKéNAV montre les états, les rubans et le Match Call sans mettre le jeu en pause. Passer un appel ouvre le PokéNav original.",
+        "La schermata POKéNAV mostra condizioni, fiocchi e Match Call senza mettere in pausa il gioco. Fare una chiamata apre il PokéNav originale.",
+        "A tela POKéNAV mostra condições, fitas e o Match Call sem pausar o jogo. Fazer uma chamada abre o PokéNav original.",
+        "Der POKéNAV-Bildschirm zeigt Zustand, Bänder und den Match Call, ohne das Spiel anzuhalten. Ein Anruf öffnet den Original-PokéNav.",
+        "ゲームを とめずに ポケナビの コンディション リボン マッチコールを みられます. でんわを かけると もとの ポケナビが ひらきます.")},
 
     /* GENERAL > SYSTEM */
     {"speed", 0, CTR_TEXT(
