@@ -101,6 +101,8 @@ jobs:
         run: python 3ds_port/tests/bottom_live_bag_test.py
       - name: Live Party cancelled handoffs and cursor normalization
         run: python 3ds_port/tests/bottom_live_party_test.py
+      - name: Live PokéNav list order and read-only view
+        run: python 3ds_port/tests/bottom_live_pokenav_test.py
       - name: Live Party/Bag settings persistence
         run: |
           gcc -std=gnu99 -O2 -Wall -Wextra -Werror -I3ds_port/tests/settings_host -I3ds_port/include \

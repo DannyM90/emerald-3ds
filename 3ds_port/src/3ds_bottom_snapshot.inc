@@ -387,6 +387,8 @@ static u8 NativeKind(const ViewState *s)
             return NATIVE_PARTY;
         if (s->screen == SCR_BAG && CtrExtras_Get("live_bag") == 1)
             return NATIVE_BAG;
+        if (s->screen == SCR_POKENAV && CtrExtras_Get("live_pokenav") == 1)
+            return NATIVE_LIVENAV;
     }
     if (s->mode == MODE_SUMMARY)
         return NATIVE_SUMMARY;
@@ -416,7 +418,13 @@ static void SnapshotNative(ViewState *s)
     sNativeStale = kind == NATIVE_NONE && sShown.native != NATIVE_NONE;
     if (kind == NATIVE_NONE)
         return;
-    if (kind == NATIVE_BAG && s->mode == MODE_FIELD)
+    if (kind == NATIVE_LIVENAV)
+    {
+        /* Drawn from the save: no PokéNav task runs for it. */
+        SnapshotLiveNav(s);
+        got = TRUE;
+    }
+    else if (kind == NATIVE_BAG && s->mode == MODE_FIELD)
     {
         s->liveBag = TRUE;
         SnapshotLiveBag(s);

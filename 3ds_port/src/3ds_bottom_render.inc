@@ -346,6 +346,8 @@ static void Render(const ViewState *s)
             DrawFieldList(s);
         else if (s->fm.count)
             DrawFieldMenu(s);
+        else if (s->native == NATIVE_LIVENAV)
+            DrawLiveNav(s);
         else if (s->native)
             DrawGameView(s);
         else switch (s->screen)

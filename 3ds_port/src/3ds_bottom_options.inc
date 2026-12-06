@@ -54,6 +54,7 @@ static const OptRowDef sRowsUi[] = {
 static const OptRowDef sRowsLive[] = {
     EXTRA_ROW("live_party"),
     EXTRA_ROW("live_bag"),
+    EXTRA_ROW("live_pokenav"),
 };
 static const OptRowDef sRowsSystem[] = {
     EXTRA_ROW("speed"),
