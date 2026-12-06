@@ -16,13 +16,13 @@ extras = (ROOT / "3ds_port/src/3ds_extras.c").read_text(encoding="utf-8")
 actions = (ROOT / "3ds_port/src/3ds_bottom_actions.inc").read_text(encoding="utf-8")
 # Both toggles are registered default-off and exposed once, with no silent
 # truncation of group rows or category tabs.
-for key in ("live_party", "live_bag"):
+for key in ("live_party", "live_bag", "live_pokenav"):
     assert options.count(f'EXTRA_ROW("{key}")') == 1
     assert re.search(rf'"{key}", 2, 0, gCtrExtrasOffOn', extras)
 rows = dict(re.findall(r'static const OptRowDef (sRows\w+)\[\] = \{(.*?)\n\};', options, re.S))
 groups = re.findall(r'static const OptGroupDef (sGroups\w+)\[\] = \{(.*?)\n\};', options, re.S)
 assert "sRowsMenus" in rows
-assert all(f'EXTRA_ROW("{key}")' in rows["sRowsMenus"] for key in ("live_party", "live_bag"))
+assert all(f'EXTRA_ROW("{key}")' in rows["sRowsMenus"] for key in ("live_party", "live_bag", "live_pokenav"))
 assert any("sRowsMenus" in body and name == "sGroupsGeneral" for name, body in groups)
 # REMOTE PC: default off, once, under WORLD > HELPERS, with its help text.
 assert options.count('EXTRA_ROW("remote_pc")') == 1 and 'EXTRA_ROW("remote_pc")' in rows["sRowsHelpers"]

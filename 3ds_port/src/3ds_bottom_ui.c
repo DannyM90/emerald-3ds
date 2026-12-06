@@ -124,6 +124,9 @@
 #include "pokemon_icon.h"
 #include "pokemon_summary_screen.h"
 #include "pokenav.h"
+#include "decompress.h"
+#include "menu_specialized.h"
+#include "pokemon_storage_system.h"
 #include "region_map.h"
 #include "safari_zone.h"
 #include "pokeblock.h"
@@ -373,6 +376,30 @@ enum
     MODE_BATTLE_TARGET,
 };
 
+/* #299: the PokéNav browsed while walking (3ds_bottom_livenav.inc): which
+ * of its screens, and what that screen shows. */
+enum { LNAV_MENU, LNAV_MATCH_CALL, LNAV_CONDITION_MENU, LNAV_CONDITION, LNAV_RIBBONS, LNAV_RIBBON_SUMMARY,
+       LNAV_SEARCH_MENU, LNAV_SEARCH_RESULTS, LNAV_SEARCH_CONDITION };
+#define LNAV_ROWS 8
+typedef struct
+{
+    bool8 ok;                 /* its art is there */
+    u8 view;                  /* LNAV_* */
+    u8 optionCount, cursor, light, options[6];
+    u16 count, top, sel;      /* a list: its length, first row shown, the one picked */
+    u16 rows[LNAV_ROWS];      /* Match Call: header id (bit 15 special); else box << 8 | place */
+    u16 rowValue[LNAV_ROWS];  /* ribbons: their count; a search: the rank */
+    u8 rowFlags;              /* Match Call: a rematch waits, by row */
+    u8 box, category;         /* Match Call: its options box open; a search's box and category */
+    u16 mapsec, rank;
+    u32 battles;
+    u8 nick[POKEMON_NAME_LENGTH + 2];
+    u8 gender, level, sheen, conditions[CONDITION_COUNT];
+    u16 picSpecies;
+    u32 picPersonality;
+    u8 ribIds[32], ribIdCount, ribGift[8], ribGiftCount, ribBig;
+} LiveNavView;
+
 typedef struct
 {
     u16 species;      /* SPECIES_NONE: empty slot */
@@ -545,6 +572,7 @@ typedef struct
     u8 native;
     bool8 liveParty;        /* read-only field party; never forwards taps to a menu that is not running */
     bool8 liveBag;          /* read-only inventory view; no GBA bag task running */
+    LiveNavView nv;         /* the PokéNav drawn here while walking (NATIVE_LIVENAV) */
     struct CtrPartyView pv;
     struct CtrSummaryView sv;
     struct CtrBagView bv;
@@ -575,7 +603,7 @@ typedef struct
 
 /* NATIVE_BLANK: one of those whose view is not there yet: the section's
  * backdrop alone, never the game's picture. */
-enum { NATIVE_NONE, NATIVE_PARTY, NATIVE_SUMMARY, NATIVE_BAG, NATIVE_DEX, NATIVE_BLANK };
+enum { NATIVE_NONE, NATIVE_PARTY, NATIVE_SUMMARY, NATIVE_BAG, NATIVE_DEX, NATIVE_LIVENAV, NATIVE_BLANK };
 
 /* Which of the game's bag is on show. */
 enum { BAG_VIEW_NONE, BAG_VIEW_SECTION, BAG_VIEW_WHOLE };
@@ -833,11 +861,14 @@ static u8 HitTest(int x, int y)
 
 #include "3ds_bottom_mode.inc"
 #include "3ds_bottom_battlemenu.inc"
+/* The live PokéNav (3ds_bottom_livenav.inc), read with the other views. */
+static void SnapshotLiveNav(ViewState *s);
 #include "3ds_bottom_snapshot.inc"
 #include "3ds_bottom_shell.inc"
 #include "3ds_bottom_field.inc"
 #include "3ds_bottom_options.inc"
 #include "3ds_bottom_game.inc"
+#include "3ds_bottom_livenav.inc"
 #include "3ds_bottom_naming.inc"
 #include "3ds_bottom_chat.inc"
 #include "3ds_bottom_pad.inc"
@@ -1188,6 +1219,7 @@ void CtrBottom_SoftReset(void)
     memset(sLiveBagCursor, 0, sizeof(sLiveBagCursor));
     memset(sLiveBagScroll, 0, sizeof(sLiveBagScroll));
     sLiveBagPending = FALSE;
+    LiveNav_Reset();
     sMapZoom = sMapFly = FALSE;
     sOptPage = CAT_GENERAL;
     sOptSub = 0;
@@ -1271,6 +1303,7 @@ void CtrBottom_Frame(void)
     sClassicMenus = CtrExtras_Get("classic_menus") == 1;
     mode = CurrentMode();
     CompleteLivePartyHandoff(mode);
+    LiveNavHandoff(mode);
     /* Away from the action menu its labels may give way: looked at again. */
     if (mode != MODE_BATTLE_ACTION)
         sQuickWarmBall = ITEM_NONE;
@@ -1442,7 +1475,8 @@ void CtrBottom_Frame(void)
         Render(&sShown);
         sRedrawLabelMs = 0.0f;
         /* What the game's screen showed, to make its plates ahead next time. */
-        if (sShown.native > NATIVE_NONE && sShown.native < NATIVE_BLANK && !sNativeStale && sShown.dock)
+        if (sShown.native > NATIVE_NONE && sShown.native < NATIVE_BLANK && sShown.native != NATIVE_LIVENAV
+         && !sNativeStale && sShown.dock)
         {
             if (sShown.inBattle)
             {

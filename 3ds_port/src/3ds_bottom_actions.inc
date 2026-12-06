@@ -101,7 +101,8 @@ static void OpenAsked(u8 mode)
     }
     if (mode == MODE_FIELD && !sClassicMenus
      && ((sScreen == SCR_POKEMON && CtrExtras_Get("live_party") == 1)
-      || (sScreen == SCR_BAG && CtrExtras_Get("live_bag") == 1)))
+      || (sScreen == SCR_BAG && CtrExtras_Get("live_bag") == 1)
+      || (sScreen == SCR_POKENAV && CtrExtras_Get("live_pokenav") == 1)))
         return;
     if (mode != MODE_FIELD || !AskedScreen(sScreen) || sSession.active || sPlan.kind != PLAN_NONE)
         return;
@@ -148,6 +149,89 @@ static void CompleteLivePartyHandoff(u8 mode)
      || (sPlan.kind == PLAN_START && sPlan.target != START_POKEMON)
      || ++sLivePartyHandoffFrames > 180)
         sLivePartyHandoff = PARTY_SIZE;
+}
+
+/*
+ * A call asked for on the live PokéNav (sLnHandoffEntry): the game's own
+ * PokéNav opens once the field is idle, and is steered as a tap on it would
+ * be (3ds_bottom_nav.inc): MATCH CALL, the trainer, CALL. Anything else on
+ * the way - a battle, a script, another screen, the player's own keys -
+ * drops it, and the PokéNav stays as the player finds it.
+ */
+static void LiveNavHandoff(u8 mode)
+{
+    bool8 ready;
+    u32 screen;
+    u16 option, options;
+
+    if (sLnHandoffEntry == LN_NO_HANDOFF)
+        return;
+    if (sLnStep == LN_STEP_OPEN)
+    {
+        if (mode != MODE_FIELD || sScreen != SCR_POKENAV || gMain.callback2 != CB2_Overworld
+         || ScriptContext_IsEnabled() || ArePlayerFieldControlsLocked() || gPaletteFade.active)
+        {
+            if (mode != MODE_FIELD || sScreen != SCR_POKENAV)
+                sLnHandoffEntry = LN_NO_HANDOFF;
+            return;
+        }
+        if (FieldIdle() && CtrStartMenu_Available() && OpenGameScreen(SCR_POKENAV))
+        {
+            sLnStep = LN_STEP_MENU;
+            sLnStepFrames = sLnTries = 0;
+        }
+        return;
+    }
+    /* Opening, then each step: not forever. */
+    if (++sLnStepFrames > 600 || gMain.inBattle || (mode != MODE_POKENAV && sLnStepFrames > 240))
+    {
+        sLnHandoffEntry = LN_NO_HANDOFF;
+        sLnStep = LN_STEP_OPEN;
+        return;
+    }
+    if (mode != MODE_POKENAV || sNav.kind != NAV_NONE)
+        return;
+    screen = CtrPokenav_Screen(&ready);
+    if (!ready)
+        return;
+    /* Each step waits for its screen; a press the PokéNav was not ready
+     * for is dropped by NavStep, so it is asked for again, a few times. */
+    if ((screen == POKENAV_MAIN_MENU || screen == POKENAV_MAIN_MENU_CURSOR_ON_MAP
+      || screen == POKENAV_MAIN_MENU_CURSOR_ON_MATCH_CALL || screen == POKENAV_MAIN_MENU_CURSOR_ON_RIBBONS)
+     && (sLnStep == LN_STEP_MENU || sLnStep == LN_STEP_LIST))
+    {
+        int cursor;
+
+        /* MAP, CONDITION, MATCH CALL: the game's main menu always has MAP. */
+        if (CtrPokenavMenu_Options(&cursor) > 2 && sLnTries++ < 4)
+        {
+            NavStart(NAV_MENU, 2, A_BUTTON);
+            sLnStep = LN_STEP_LIST;
+        }
+    }
+    else if (screen == POKENAV_MATCH_CALL && sLnStep >= LN_STEP_LIST)
+    {
+        u8 x, y, width;
+        u16 top, selected, shown, total;
+
+        if (CtrPokenavMatchCall_Input(&option, &options) == 1 && sLnStep == LN_STEP_CALL)
+        {
+            NavStart(NAV_OPTION, 0, A_BUTTON);
+            sLnHandoffEntry = LN_NO_HANDOFF;
+            sLnStep = LN_STEP_OPEN;
+        }
+        else if (CtrPokenavList_View(&x, &y, &width, &top, &selected, &shown, &total) && sLnHandoffEntry < total
+              && sLnTries++ < 8)
+        {
+            NavStart(NAV_LIST, sLnHandoffEntry, A_BUTTON);
+            sLnStep = LN_STEP_CALL;
+        }
+    }
+    if (sLnTries > 8)
+    {
+        sLnHandoffEntry = LN_NO_HANDOFF;
+        sLnStep = LN_STEP_OPEN;
+    }
 }
 
 /* Horizontal gestures and minor vertical jitter must never scroll the Bag. */
@@ -400,11 +484,13 @@ static void ActivateDock(u8 screen, u8 mode)
      * Pressing its own dock icon again returns to MAP. */
     if (!sClassicMenus
      && ((screen == SCR_POKEMON && CtrExtras_Get("live_party") == 1)
-      || (screen == SCR_BAG && CtrExtras_Get("live_bag") == 1)))
+      || (screen == SCR_BAG && CtrExtras_Get("live_bag") == 1)
+      || (screen == SCR_POKENAV && CtrExtras_Get("live_pokenav") == 1)))
     {
         sScreen = sScreen == screen ? SCR_MAP : screen;
         sLivePartyPending = PARTY_SIZE;
         sLiveBagPending = FALSE;
+        sLnHandoffEntry = LN_NO_HANDOFF;
         PlaySE(SE_SELECT);
         return;
     }
@@ -417,6 +503,11 @@ static void ActivateDock(u8 screen, u8 mode)
     {
         sScreen = SCR_MAP;
         sLiveBagPending = FALSE;
+    }
+    if (!sClassicMenus && sScreen == SCR_POKENAV && CtrExtras_Get("live_pokenav") == 1)
+    {
+        sScreen = SCR_MAP;
+        sLnHandoffEntry = LN_NO_HANDOFF;
     }
     /* The PokéNav takes the area when it opens; the top keeps the world
      * from the moment it is asked for, fade included. */
@@ -560,7 +651,9 @@ static void Activate(u8 id, u8 mode)
     {
         if (!sNativeStale)
         {
-            if (sShown.liveParty)
+            if (sShown.native == NATIVE_LIVENAV)
+                LiveNavTap(id);
+            else if (sShown.liveParty)
                 LivePartyTap(id);
             else if (sShown.liveBag)
                 LiveBagTap(id);
