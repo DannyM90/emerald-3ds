@@ -90,6 +90,9 @@
 #include "3ds_daynight.h"
 #include "3ds_encounters.h"
 #include "3ds_locale_text.h"
+#ifdef CTR_STEREO_BATTLE
+#include "3ds_stereo_mon.h"
+#endif
 #include "mail.h"
 #include "main.h"
 #include "money.h"
@@ -436,6 +439,22 @@ typedef struct
 /* What the NUZLOCKE section writes out: an area's name, short lines. */
 #define NUZ_TEXT 40
 
+/* What the contest's board animates of its own (3ds_bottom_contest.inc), kept
+ * in the view so that a step of it is a change the redraw sees. Ages are
+ * frames, held at the animation's end. */
+typedef struct
+{
+    s16 curtainY;                           /* the curtain's top on screen; -CONTEST_CURTAIN_H all the way up */
+    u8 wipe, wipeToMoves;                   /* frames into the wipe between the board and the move choice, 0 none */
+    u8 dropped;                             /* the curtain came down: its label is the next appeal */
+    u8 unused;
+    u8 lit[CTR_CONTEST_BOXES];              /* a blinking box's plate lit */
+    u8 iconFrame[CTR_CONTEST_BOXES];        /* the appealing Pokemon's icon hops */
+    u8 popFrom[CTR_CONTEST_BOXES];          /* the first heart of those popping in */
+    u8 heartAge[CTR_CONTEST_BOXES], starAge[CTR_CONTEST_BOXES], symbolAge[CTR_CONTEST_BOXES];
+    u8 badgeAge[CTR_CONTEST_BOXES];         /* NEXT TURN sliding in */
+} ContestAnim;
+
 /* Everything a redraw reads. Zeroed before every snapshot: memcmp-safe. */
 typedef struct
 {
@@ -468,7 +487,9 @@ typedef struct
      * instead of standing on its cell, at this map pixel. */
     u8 flyGlide;
     s16 flyMx, flyMy;
-    u8 clockShown, clockValid, clockRate, clockPhase;
+    /* clockShown: the day/night clock's part of the day; clockSpeed: its
+     * speed on the header (SHOW CLOCK SPEED). */
+    u8 clockShown, clockSpeed, clockValid, clockRate, clockPhase;
     u16 clockMinute;
     /* Map extras (3ds_field_qol_extras.inc), all zero with them off: the
      * list toggle on, the list shown instead of the map, its page (of
@@ -503,6 +524,9 @@ typedef struct
     /* The OPTIONS category and group on show, and what their rows show. */
     u8 optPage, optSub;
     u16 rows[OPT_ROWS_SHOWN];
+    /* A window over the options (OPT_POPUP_*): which, the row it is about,
+     * and the button the keys have marked on a confirmation. */
+    u8 optPopup, optPopupRow, optPopupSel;
     /* NUZLOCKE: the area and its status (-1 none), the chosen slot, the
      * fallen ones (a bit a slot), its texts. */
     s8 nuzStatus;
@@ -547,6 +571,11 @@ typedef struct
     struct CtrBlenderView bl;
     /* The contest's move choice, over the controller (3ds_bottom_contest.inc). */
     struct CtrContestView co;
+    /* ... its boxes and curtain the rest of the time, how they animate, and
+     * the move choice just left, for the wipe back to the boxes. */
+    struct CtrContestBoard cb;
+    ContestAnim ca;
+    struct CtrContestView coOut;
     /* Easy Chat, over the controller (3ds_bottom_easychat.inc). */
     struct CtrEasyChatView ec;
     /* The Rental Pokemon screens, over the controller (3ds_bottom_factory.inc). */
@@ -640,12 +669,33 @@ static bool8 OptionLive(int row, bool8 voxel)
  * off, as the voxel camera's rows are. */
 static bool8 ExtraLive(const CtrExtra *extra, bool8 voxel)
 {
+#ifndef CTR_STEREO_BATTLE
+    /* Preserve the unmodified OPTIONS behavior in an ordinary build. */
     return voxel || !CtrExtras_NeedsVoxel(extra);
+#else
+    if (!voxel && CtrExtras_NeedsVoxel(extra))
+        return FALSE;
+    if ((strcmp(extra->key, "battle_mon_3d") == 0
+         || strcmp(extra->key, "battle_plane_spread") == 0
+         || strcmp(extra->key, "battle_plane_pivot") == 0)
+        && CtrStereoBattle_TextureFailed())
+        return FALSE;
+    /* Spacing and placement are inactive until the feature is turned on,
+     * matching the existing disabled-setting styling and touch protection. */
+    if (strcmp(extra->key, "battle_plane_spread") == 0
+        || strcmp(extra->key, "battle_plane_pivot") == 0)
+        return CtrSettings_GetInt("battle_mon_3d", 0) == 1 && CtrExtras_Available(extra);
+    return TRUE;
+#endif
 }
 
 /* The OPTIONS category (CAT_*) and group on show (3ds_bottom_options.inc). */
 static u8 sOptPage;
 static u8 sOptSub;
+/* A window over the options (3ds_bottom_options.inc): an option's help, a
+ * Pokédex cheat's confirmation, or the hidden CHEATS tab found or hidden. */
+enum { OPT_POPUP_NONE, OPT_POPUP_HELP, OPT_POPUP_CONFIRM, OPT_POPUP_CHEATS_ON, OPT_POPUP_CHEATS_OFF };
+static u8 sOptPopup, sOptPopupRow, sOptPopupSel;
 /* The trainer card's back is up. */
 static bool8 sCardBack;
 /*
@@ -672,6 +722,12 @@ static u16 ExtraShownValue(const CtrExtra *extra)
 {
     u16 sum = 0;
 
+#ifdef CTR_STEREO_BATTLE
+    /* Redraw the warning even if the toggle was already OFF when allocation
+     * failed (for example the boot-time reservation). */
+    if (strcmp(extra->key, "battle_mon_3d") == 0 && CtrStereoBattle_TextureFailed())
+        return 0x100;
+#endif
     if (!extra->text)
         return extra->step ? CtrSettings_GetInt(extra->key, extra->fallback) : CtrExtras_Value(extra);
     for (const u8 *c = extra->text(); *c != EOS; ++c)
@@ -1148,6 +1204,7 @@ void CtrBottom_SoftReset(void)
     sOptPage = CAT_GENERAL;
     sOptSub = 0;
     sOptFocus = 0;
+    sOptPopup = OPT_POPUP_NONE;
     sCardBack = FALSE;
     sCardView = CARD_VIEW_CARD;
     sPickMapsec = MAPSEC_NONE;
@@ -1187,6 +1244,11 @@ void CtrBottom_Frame(void)
 
     if (!sRes.ready)
         return;
+    /* The plates the SD card's worker has read, into the cache: every frame,
+     * before this one draws, so a frame that draws (a whole redraw, a part, an
+     * animation's) neither leaves them waiting nor stops the worker, whose
+     * room for plates read is only PLATE_DISK_READY. */
+    PlateDiskAdopt();
     /* The Frontier Pass, while it is open, on the top screen. */
     PassTopFrame();
     /* Back from HOME or sleep: the input was cleared with no touch let go,
@@ -1216,6 +1278,9 @@ void CtrBottom_Frame(void)
         sBattleTap = HIT_NONE;
 
     sFrames = frames;
+    /* A window over the options goes with them. */
+    if (!sMenuOptions && sScreen != SCR_OPTION)
+        sOptPopup = OPT_POPUP_NONE;
     sClassicMenus = CtrExtras_Get("classic_menus") == 1;
     mode = CurrentMode();
     CompleteLivePartyHandoff(mode);
@@ -1452,7 +1517,18 @@ void CtrBottom_Frame(void)
          * frames of the professor's speech. Nothing of the save is read for it. */
         WarmScreens(FALSE, WARM_NAMING, WARM_NAMING);
     }
-    PlateDiskAdopt();
+    else if (mode == MODE_OFF && !sInGame && !sShown.dim && !sShown.menuOptions && !sShown.fm.count
+          && !sShown.fl.count && !sJob.t && !sRefineLabels)
+    {
+        /* The intro and the title screen: the main menu's buttons, before it comes up. */
+        WarmMainMenu();
+    }
+    else if (mode == MODE_PAD && (sShown.co.state || sShown.cb.state) && !sShown.ca.wipe && !sShown.fm.count
+          && !sShown.fl.count && !sJob.t && !sRefineLabels)
+    {
+        /* The contest: the board's plates while the move choice is up, and the other way round. */
+        WarmContest();
+    }
     BottomProfile(frames, mode, ticks, 0);
 }
 

@@ -23,8 +23,13 @@
 #include "3ds_data.h"
 #include "3ds_bottom.h"
 #include "ctr_battle_layout.h"
+#include "ctr_contest_layout.h"
 #include "3ds_battle_hud.h"
 #include "3ds_local.h"
+#ifdef CTR_STEREO_BATTLE
+#include "3ds_stereo_mon.h"
+#include "3ds_stereo_gate.h"
+#endif
 #include "3ds_obj_list.h"
 #include "../compat/port_prof.h"
 #include "../compat/ctr_gba_battle.h"
@@ -184,6 +189,10 @@ bool CtrVideo_Init(void)
     C2D_Prepare();
     Flat2D();
     FastInit();
+#ifdef CTR_STEREO_BATTLE
+    /* The developer feature is OFF unless selected explicitly. */
+    if (CtrStereoBattle_Enabled()) CtrStereoBattle_Reserve();
+#endif
     LeavesLoad();
     /* The intro's margins are made now, before the voxel world takes its
      * share of linear memory: made on the scene's first frame they could
@@ -322,6 +331,7 @@ void CtrVideo_SetStageFaded(bool faded) { sStageFadedRequested = faded; }
 void CtrVideo_SetStageZoomed(bool zoomed) { sStageZoomedRequested = zoomed; }
 bool CtrVideo_StageZoomed(void) { return sStageZoomedRequested; }
 void CtrVideo_SetStageCovered(bool covered) { sStageCoveredRequested = covered; }
+void CtrVideo_SetStageContest(bool contest) { sStageContestRequested = contest; }
 void CtrVideo_SetCentred(unsigned screen) { sCentredRequested = screen < CTR_CENTRED_SCREENS ? screen : CTR_CENTRED_NONE; }
 void CtrVideo_SetBattle(bool battle) { sBattleRequested = battle; }
 void CtrVideo_SetTransition(bool transition) { sTransitionRequested = transition; }

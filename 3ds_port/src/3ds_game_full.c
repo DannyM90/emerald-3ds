@@ -91,6 +91,9 @@
 #include "3ds_assets.h"
 #include "3ds_audio.h"
 #include "3ds_bottom.h"
+#ifdef CTR_STEREO_BATTLE
+#include "3ds_stereo_mon.h"
+#endif
 #include "3ds_dex_top.h"
 #include "3ds_extras.h"
 #include "3ds_field_terrain.h"
@@ -335,6 +338,13 @@ void CtrStageCovered_SetVBlankCallback(IntrCallback callback)
     SetVBlankCallback(callback);
 }
 
+/* The contest hall (ctr_gba_stage.h, ctr_contest_layout.h). */
+void CtrStageContest_SetVBlankCallback(IntrCallback callback)
+{
+    RememberCallback(&sStage, callback, 4);
+    SetVBlankCallback(callback);
+}
+
 static void SetCentredCallback(IntrCallback callback, unsigned screen)
 {
     RememberCallback(&sCentred, callback, screen);
@@ -529,6 +539,7 @@ static void UpdateStage(void)
     CtrVideo_SetStageFaded(!caughtMonPage && sStage.on && sStage.screen == 1);
     CtrVideo_SetStageZoomed(!caughtMonPage && sStage.on && sStage.screen == 2);
     CtrVideo_SetStageCovered(!caughtMonPage && sStage.on && sStage.screen == 3);
+    CtrVideo_SetStageContest(!caughtMonPage && sStage.on && sStage.screen == 4);
     CtrVideo_SetCentred(caughtMonPage ? CTR_CENTRED_POKEDEX_CAUGHT
                                     : sCentred.on ? sCentred.screen : CTR_CENTRED_NONE);
     CtrVideo_SetBattle(!caughtMonPage && sBattle.on);
@@ -1632,6 +1643,10 @@ void CtrGame_WaitFrame(void)
     CtrPlatform_SetBattleScene(gMain.inBattle && gMain.callback2 == BattleMainCB2);
     /* Before the frame is drawn: the copies made this frame get theirs. */
     CtrSprites_Track();
+#ifdef CTR_STEREO_BATTLE
+    /* Preserve the regular game frame when stereoscopic mons are disabled. */
+    if (CtrStereoBattle_Enabled()) CtrStereoMonGame_Frame();
+#endif
     CtrCycle_Frame();
     CtrPlatform_EndFrame();
     /* What the frame just shown was decides the game's next fade step. */
