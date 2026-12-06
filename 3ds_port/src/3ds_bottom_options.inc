@@ -55,9 +55,9 @@ static const OptRowDef sRowsBasics[] = {
 };
 /* How this screen's menus look and work. */
 static const OptRowDef sRowsMenus[] = {
-    EXTRA_ROW("classic_menus"),
     EXTRA_ROW("live_party"),
     EXTRA_ROW("live_bag"),
+    EXTRA_ROW("live_pokenav"),
     EXTRA_ROW("bag_sort"),
     EXTRA_ROW("more_registered"),
     EXTRA_ROW("rename_mon"),
@@ -70,6 +70,8 @@ static const OptRowDef sRowsHeld[] = {
     EXTRA_ROW("berry_list"),
 };
 static const OptRowDef sRowsSystem[] = {
+    /* (out of MENUS, to keep the three LIVE screens together) */
+    EXTRA_ROW("classic_menus"),
     EXTRA_ROW("speed"),
     EXTRA_ROW("audio_clock"),
     EXTRA_ROW(CTR_BOOT_SEED_KEY),

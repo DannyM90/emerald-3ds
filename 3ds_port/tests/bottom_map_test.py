@@ -145,6 +145,9 @@ struct StorageState { u8 data[1200]; };
     source += between(bottom, 'enum { OPT_TEXT_SPEED,', '};')
     source += define(bottom, 'HIT_OPTION_BACK')
     source += between(bottom, 'enum\n{\n    MODE_OFF,', '};')
+    source += '#define CONDITION_COUNT 5\n'
+    source += define(bottom, 'LNAV_ROWS')
+    source += between(bottom, 'typedef struct\n{\n    bool8 ok;                 /* its art is there */', '} LiveNavView;')
     source += between(bottom, 'typedef struct\n{\n    u16 species;      /* SPECIES_NONE: empty slot */', '} MonView;')
     source += between(bottom, 'typedef struct\n{\n    u16 species, iconSpecies, hp, maxHp;', '} TargetView;')
     source += between(bottom, "/* A battler's stats raised or lowered", '} TurnsView;')
