@@ -92,6 +92,7 @@ paths = [
 "3ds_port/assets/voxel/trees/grass_long_tuft.png" = "original pixel art drawn for the voxel mode's long grass, contributed with the feature"
 "3ds_port/assets/voxel/trees/grass_ash_tuft.png" = "original pixel art drawn for the voxel mode's ash grass, contributed with the feature"
 "3ds_port/assets/voxel/trees/flowers.png" = "original pixel art drawn for the voxel mode's flowers, contributed with the feature"
+"3ds_port/assets/artwork/bottom/bag.png" = "bottom screen dock BAG icon (3ds_port/scripts/gen_bottom_art.py): Emerald's own green player bag (graphics/bag/bag_male.png, bag.pal) reduced to 24x24 with a dark outline by the Emerald 3DS author"
 
 [local_paths]
 # The audit documents the patterns it checks. The bundled macOS CPython

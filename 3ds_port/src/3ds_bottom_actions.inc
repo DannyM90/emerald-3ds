@@ -617,6 +617,8 @@ static void Activate(u8 id, u8 mode)
         NuzlockeTap(id);
         break;
     case SCR_SAVE:
+        if (sSaveStep == SAVE_SAVING)
+            break;  /* being written: nothing to answer */
         if (id == HIT_YES && FieldIdle())
         {
             if (sSaveStep == SAVE_ASK && gSaveFileStatus != SAVE_STATUS_EMPTY && gSaveFileStatus != SAVE_STATUS_CORRUPT)
@@ -628,7 +630,7 @@ static void Activate(u8 id, u8 mode)
                                                                          : gText_AlreadySavedFile);
             }
             else
-                DoSave();
+                StartSave();
         }
         else if (id == HIT_NO || id == HIT_OK)
         {
