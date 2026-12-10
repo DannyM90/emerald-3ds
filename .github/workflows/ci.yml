@@ -85,6 +85,8 @@ jobs:
           timeout 10s ./assets_warmup_test
       - name: Incremental voxel build dependencies
         run: python 3ds_port/tests/voxel_make_deps_test.py
+      - name: Relief terrace GC scope and restoration
+        run: python 3ds_port/tests/voxel_terrace_gc_test.py
       - name: Stereo plane pack format and composition (synthetic host tests)
         run: |
           gcc -std=c99 -O2 -Wall -Wextra -Werror -I3ds_port/include \
@@ -123,6 +125,10 @@ jobs:
           python 3ds_port/tests/voxel_night_test.py --cc gcc
       - name: Bottom map and clock footer
         run: python 3ds_port/tests/bottom_map_test.py
+      - name: Voxel Pillow bulk pixel and alpha equivalence
+        run: python 3ds_port/tests/voxel_pillow_hotspots_test.py
+      - name: Voxel image composition, raster and comparison equivalence
+        run: python 3ds_port/tests/voxel_image_semantics_test.py
       - name: Live Bag snapshot bounds and selection
         run: python 3ds_port/tests/bottom_live_bag_test.py
       - name: Live Party cancelled handoffs and cursor normalization

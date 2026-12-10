@@ -24,6 +24,10 @@ groups = re.findall(r'static const OptGroupDef (sGroups\w+)\[\] = \{(.*?)\n\};',
 assert "sRowsMenus" in rows
 assert all(f'EXTRA_ROW("{key}")' in rows["sRowsMenus"] for key in ("live_party", "live_bag"))
 assert any("sRowsMenus" in body and name == "sGroupsGeneral" for name, body in groups)
+# REMOTE PC: default off, once, under WORLD > HELPERS, with its help text.
+assert options.count('EXTRA_ROW("remote_pc")') == 1 and 'EXTRA_ROW("remote_pc")' in rows["sRowsHelpers"]
+assert re.search(r'"remote_pc", 2, 0, gCtrExtrasOffOn', extras)
+assert '{"remote_pc", 0, CTR_TEXT(' in (ROOT / "3ds_port/src/3ds_bottom_options_help.inc").read_text(encoding="utf-8")
 for name, body in rows.items():
     assert len(re.findall(r'GAME_ROW\(|EXTRA_ROW\(|CONFIRM_ROW\(|\{ROW_INFO', body)) <= 6, name
 for name, body in groups:
