@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- Battles: at an untouched action menu the Pokémon move every few seconds
+  (their own animation, sometimes a taunt with its cry and, with BOTH, the
+  other side's answer); IDLE TAUNTS in OPTIONS > 3D > EFFECTS (OFF, FOE,
+  YOURS, BOTH). SLOW FAINT (on by default): a fainting foe winds down
+  during its cry before the slide. The Pokédex's top window is drawn in 3D
+  and its Pokémon moves as when it comes into battle. 3D POKÉMON now uses
+  288 reviewed depth maps. By @darkmattericecoffee (pull request #332).
+- Bottom screen in the Safari Zone: the map gives way to a Safari panel
+  with the Safari Balls and steps left, the six areas (tap one for its wild
+  Pokémon), the feeders with a Pokéblock and their steps, the visit's
+  catches and Pokéblocks thrown, and RETIRE, which asks before leaving.
+  START no longer opens the old Safari menu; POKéNAV, SAVE and the remote
+  PC stay greyed there, as in that menu.
 - REMOTE PC (OPTIONS > WORLD > HELPERS, off by default): the PC's boxes
   open anywhere the menu does, with X and then R, once you have your first
   Pokémon; not in the Elite Four, the Battle Frontier's and Battle Tents'
