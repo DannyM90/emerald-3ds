@@ -209,11 +209,11 @@ int main(void)
     for (unsigned i = 24; i < parts.count; ++i)
     {
         const VoxelVertex *v = &parts.vertices[i];
-        const float dim = (float)VOXEL_TREE_TEXTURE_DIM;
+        const float dim = (float)VOXEL_TREE_TEXTURE_DIM, height = (float)VOXEL_TREE_TEXTURE_HEIGHT;
 
         /* The tall tuft, 16 by 10 pixels at (0, 44) of the tree texture. */
         assert(v->u <= 16.0f / dim + 1e-4f && v->y < 0.6f);
-        assert(v->v <= 1.0f - 44.0f / dim + 1e-4f && v->v >= 1.0f - 54.0f / dim - 1e-4f);
+        assert(v->v <= 1.0f - 44.0f / height + 1e-4f && v->v >= 1.0f - 54.0f / height - 1e-4f);
     }
 
     /* Small trees: the canopy top keeps its ground; each trunk cell - edge of
@@ -264,9 +264,11 @@ int main(void)
     {
         int floor = -1;
 
-        assert(VoxelTree_Tuft(NULL, 0x00D, &floor) == 0 && floor == 0x001);
-        assert(VoxelTree_Tuft(&gTileset_Fallarbor, 0x20A, &floor) >= 0 && floor == 0x218);
-        assert(VoxelTree_Tuft(&gTileset_Lavaridge, 0x207, &floor) >= 0 && floor == 0x271);
+        /* Danny Edition: its own grass rows (EmitGrass) stand instead, so
+         * the ground pass's tuft card is off everywhere. */
+        assert(VoxelTree_Tuft(NULL, 0x00D, &floor) == -1 && floor == -1);
+        assert(VoxelTree_Tuft(&gTileset_Fallarbor, 0x20A, &floor) == -1);
+        assert(VoxelTree_Tuft(&gTileset_Lavaridge, 0x207, &floor) == -1);
         assert(VoxelTree_Tuft(&gTileset_Lavaridge, 0x20A, NULL) == -1);
         assert(VoxelTree_Tuft(&gTileset_Fallarbor, 0x207, NULL) == -1);
     }
