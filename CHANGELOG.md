@@ -22,6 +22,9 @@
 - Voxel generator: building proofs about 7% faster (by @mkrieger95, pull
   request #303) and the terrace solver a little faster (by @mkrieger95, pull
   request #311), with byte-identical output.
+- Voxel Fortree City: the top of a tree house's ladder no longer covers the
+  player climbing it, and stepping on a bridge plank no longer changes the
+  tree behind it: the plank itself dips under the player's step.
 - 2D field: a screen opened from the field no longer draws neighbour maps'
   tiles over its own (the PC's boxes outdoors).
 - Title menu: MYSTERY GIFT (and MYSTERY EVENTS) no longer hangs the game. The
@@ -73,6 +76,20 @@
     bridge's faces), Route 113 and Route 127.
   - Route 119's Weather Institute stands as a modelled building.
   - Mossdeep: the sea behind the Space Center stays at its own level.
+- Voxel trees: more of the game's trees stand up in 3D instead of lying
+  flat. Jagged Pass's ashen large trees and its green ones on the soil, the
+  ashen small trees of Mt. Chimney's summit, Mossdeep's large round tree and
+  the round trees on its sandy islet, and the secret base shrubs of Routes
+  119 and 120 (open or closed), and the small trees on Ever Grande City's
+  own grass. Each has its own art: the crown on a clear
+  background and the ground under it apart, drawn from the game's own
+  colours.
+- Voxel: Faraway Island's trees and tall grass stand up in 3D (the game
+  counts it as an indoor map, which left them flat); Birth Island gets its
+  relief, the island three levels over the sea with its cliffs down to it
+  instead of lying flat, and its large round trees stand up, including the
+  two drawn half a tile over; the ash-covered grass of Route 113 and Jagged
+  Pass stands up like the rest.
 - Voxel: no black wall round underground rooms any more (the Abandoned
   Ship's cabins and corridors, the Sky Pillar's floors), and console review
   fixes to many modelled rooms: link rooms, Battle Pike pillars, Battle Tower

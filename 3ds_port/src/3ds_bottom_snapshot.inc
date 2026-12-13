@@ -958,6 +958,7 @@ static void SnapshotMapFly(ViewState *s)
 }
 
 static void ContestAnimate(ViewState *s);
+static void BlenderAnimate(ViewState *s);
 
 static void Snapshot(ViewState *s, u8 mode, u8 pressed)
 {
@@ -966,6 +967,9 @@ static void Snapshot(ViewState *s, u8 mode, u8 pressed)
     s->pressed = pressed;
     s->fmCancel = sFmCancel;
     s->pickMapsec = MAPSEC_NONE;
+    /* Away from the controller the Blender's panel is gone: its pictures go too. */
+    if (mode != MODE_PAD)
+        BlenderAnimate(s);
     if (s->mode == MODE_OFF)
     {
         s->title = CtrTitleScreen_RayquazaBg() >= 0;
@@ -995,6 +999,7 @@ static void Snapshot(ViewState *s, u8 mode, u8 pressed)
     {
         s->screen = SCR_COUNT;
         CtrBlender_GetView(&s->bl);
+        BlenderAnimate(s);
         CtrContest_GetView(&s->co);
         CtrContest_GetBoard(&s->cb);
         ContestAnimate(s);
@@ -1267,6 +1272,9 @@ static bool8 Prefetch(const ViewState *s)
     if (s->mode == MODE_NAMING && s->nm.species
         && (s->nm.use == NAMING_SCREEN_CAUGHT_MON || s->nm.use == NAMING_SCREEN_NICKNAME) && sIconBudget)
         FrontPic(s->nm.species, FALSE);
+    /* The berries in the Berry Blender. */
+    for (int i = 0; i < s->bl.numPlayers && i < CTR_BLENDER_PLAYERS && sIconBudget && s->mode == MODE_PAD && s->bl.state; ++i)
+        ItemIcon(s->bl.items[i]);
     /* The contest's Pokemon and the Rental Pokemon, loaded one a frame. */
     if (s->mode == MODE_PAD && s->co.state && s->co.species)
         MonIcon(GetIconSpecies(s->co.species, s->co.personality), FALSE);
