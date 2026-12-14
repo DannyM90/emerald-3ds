@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.6.0 — 2026-12-13
+
+The event legendaries come to Hoenn, the touch screen takes over the game's
+own menus, keyboards and minigames, and the 3D world gets its nights, its
+shadows and many more reviewed maps. The voxel world is still under
+construction: faults and flat elements remain and keep being fixed.
 
 - Battles: at an untouched action menu the Pokémon move every few seconds
   (their own animation, sometimes a taunt with its cry and, with BOTH, the
@@ -161,8 +166,13 @@
   one glows round its own plate, and the D-pad leaves it alone while the field
   is busy.
 - Follower: it jumps the ledge behind the player.
-- 3D battle: the ground and the camera shot are placed better, by what the
-  room leaves free.
+- 3D battle: a new search chooses where the battle stands and how the
+  camera frames it. Every spot within reach of the player is scored for the
+  open shot by the floor the two Pokémon and the frame around them need; a
+  Pokémon standing inside a wall, a tree or the black outside a room costs
+  more than every other fault together, so none is put in a gym's wall any
+  more. Only where no spot can hold the open shot does it try a closer,
+  steeper one that needs about half the room.
 - Bottom screen: the game's own menus as buttons. The menus the game waits on
   (the Yes/No boxes and every other menu with a selection frame) and its
   scrolling lists are offered as buttons on the bottom screen, and a tap
@@ -208,8 +218,12 @@
   shadows and its shafts of light cross the night air, from the same place as
   its glitter on the water. Fireflies drift low over the ground and glow in
   turn (settings.txt `voxel_fireflies`, on by default).
-- Voxel: tall grass stands up, its tufts on a card over the ground it grows on,
-  and the wild Pokémon cast shadows as the other sprites do. The sprites at
+- Voxel: tall grass stands up. The game's own tile is laid flat as the
+  ground it grows on and its tufts stand over it on a card, 6 px high at the
+  back, so the grass has height and the player, the follower and the wild
+  Pokémon walk in it; the rustle under a walker lies on that card. Only on
+  level ground (Jagged Pass's ash grass too). The wild Pokémon cast shadows
+  as the other sprites do. The sprites at
   the sides of the screen keep their width. Past a map's edge the ground
   follows the nearest outdoor map's edge, which mends the north corner of
   Routes 120 and 121.
@@ -257,8 +271,9 @@
 - Runtime and builder hardening: checked pack reads (CRC), safer asset warm-up
   and save writes, interrupted installs repaired, bounded string formatting
   and number parsing. By @mkrieger95 (pull requests #300, #279).
-- Builder: an opt-in standalone macOS builder. By @mkrieger95 (pull request
-  #295).
+- Builder: an opt-in standalone macOS builder. Original work by
+  @andresflopaez1255 (pull request #39); brought forward to the current code
+  by @mkrieger95 (pull request #295).
 - Releases are built with Python 3.15.2 and Pillow 13.0.0, and the voxel
   generators are much faster, which shortens development builds. By
   @mkrieger95 (pull requests #288, #289, #293, #294).
@@ -307,13 +322,25 @@
   #256).
 - Tests: the sign, city-lamp and night-renderer host tests link again. By
   @mkrieger95 (pull request #257).
-- Voxel: Fly as a flight. With OPTIONS > ENHANCEMENTS > ENHANCED FLYING on,
-  Fly in the voxel overworld climbs out of the map into the clouds and comes
-  down over the destination, on the Pokémon that knows Fly; FULL also shows
-  the trip above the clouds with the region's flying Pokémon and its weather.
-  The bottom screen's map gets a FLY button. OFF (the default) is the GBA's
-  Fly, as is any Fly from the 2D field. By @darkmattericecoffee (pull request
-  #213).
+- Voxel: Fly as a flight, in three modes (OPTIONS > 3D > EFFECTS > ENHANCED
+  FLYING). OFF, the default, is the GBA's Fly, as is any Fly from the 2D
+  field. CLOUDS climbs out of the map into the clouds on the Pokémon that
+  knows Fly and comes down over the destination. FULL also shows the trip
+  above the clouds, with the region's flying Pokémon and its weather. By
+  @darkmattericecoffee (pull request #213).
+- Fly from the bottom screen's map: picking a town or city one can fly to
+  shows FLY in the header beside its name, with the icon of the Pokémon
+  that would fly, and a tap flies there at once, the Fly cinematic
+  included. It needs the Feather Badge and a party Pokémon that knows Fly,
+  and is greyed where Fly cannot be used; with more than one that knows
+  Fly, their icons line the bottom of the map and a tap picks who flies.
+- Fly: the generic bird is now the Pokémon doing the Fly, on its overworld
+  sprite, and the follower waits in its ball until the landing. Where a
+  Pokémon has no sprite, the bird flies as before.
+- Bottom screen: the dock's BAG has its own icon, the player's green bag
+  from the game in its own colours. The bag also opens in the bottom
+  screen's window from a berry machine, the PC's boxes (to give an item)
+  and the Favor Lady, the Quiz Lady and the apprentice.
 - Voxel: a camera that sees further than the world can build in a frame (the
   swoop to and from the 2D field, Fly's high camera) shows rough or flat
   ground in its own colour instead of black squares. By @darkmattericecoffee
@@ -398,6 +425,25 @@
   itself a piece at a time.
 - Area wild list: a species already caught carries the Pokédex list's ball
   mark, so the list tells caught from only seen. By @Johannes-Sch.
+- Voxel: the field's scripted quakes (Sootopolis, the Sealed Chamber, the
+  Sky Pillar, Mirage Tower, a fall through a cracked floor, the truck) shake
+  the 3D view as they shake the 2D field. By @luksgrin (pull request #326).
+- Voxel: the orbs' light grows as a circle from the orb, in the voxel view
+  and the 2D field alike, instead of a tinted rectangle. By @luksgrin (pull
+  request #328).
+- Voxel: a script that changes the map to a tile the 3D world had not drawn
+  yet (digging open the Sealed Chamber) no longer shows a black frame. By
+  @luksgrin (pull request #327).
+- Voxel: Tate and Liza stand on their sofa in the Mossdeep Gym (pull request
+  #325), the Aqua Hideout's partitions are as deep as their cells with its
+  own railings (pull request #329), and the Sealed Chamber's outer room has
+  its back wall three levels tall (pull request #331). By @luksgrin.
+- Japanese: nine texts that stayed in English (KING'S ROCK, OAK'S PARCEL,
+  "Oh! A bite!", the foe and ally prefixes of battle messages, the Pokédex
+  category) take the Japanese game's own words. By @luksgrin (pull request
+  #317).
+- Save: the button that closes the save panel says ACEPTAR in Spanish and
+  けってい in Japanese instead of OK. By @luksgrin (pull request #318).
 
 ## 0.5.0 — 2026-10-29
 
