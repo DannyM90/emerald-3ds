@@ -151,7 +151,7 @@ static u16 EnabledScreens(void)
  * every frame they run (CtrBattleMenu_*Input); last frame's call is what the
  * bottom screen shows.
  */
-enum { ASK_NONE, ASK_ACTION, ASK_MOVE, ASK_TARGET, ASK_YESNO };
+enum { ASK_NONE, ASK_ACTION, ASK_MOVE, ASK_TARGET };
 
 typedef struct
 {
@@ -305,12 +305,20 @@ static u8 CurrentMode(void)
         return MODE_PARTY_MENU;
     if (gMain.inBattle)
     {
+        /* A YES/NO box of the battle's (CtrBattle_YesNoTouch): its buttons,
+         * as a menu of the game's. */
+        if (gMain.callback2 == BattleMainCB2 && !gPaletteFade.active)
+        {
+            static struct CtrFieldMenuView menu;
+
+            if (CtrFieldMenu_GetView(&menu))
+                return MODE_PAD;
+        }
         if (gMain.callback2 == BattleMainCB2 && !gPaletteFade.active)
         {
             if (sAsked.kind == ASK_ACTION) return MODE_BATTLE_ACTION;
             if (sAsked.kind == ASK_MOVE) return MODE_BATTLE_MOVE;
             if (sAsked.kind == ASK_TARGET) return MODE_BATTLE_TARGET;
-            if (sAsked.kind == ASK_YESNO) return MODE_BATTLE_YESNO;
         }
         return MODE_BATTLE_INFO;
     }

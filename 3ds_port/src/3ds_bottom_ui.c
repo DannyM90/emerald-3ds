@@ -377,8 +377,6 @@ enum
     MODE_BATTLE_ACTION,
     MODE_BATTLE_MOVE,
     MODE_BATTLE_TARGET,
-    /* A YES/NO box of the battle's (switch Pokémon? give a nickname? learn the move?). */
-    MODE_BATTLE_YESNO,
 };
 
 /* #299: the PokéNav browsed while walking (3ds_bottom_livenav.inc): which

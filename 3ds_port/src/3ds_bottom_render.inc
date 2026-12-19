@@ -140,7 +140,7 @@ static void DrawTitleCredit(void)
         int ix0, ix1, top, bottom;
 
         snprintf(text, sizeof(text), "%s %s",
-                 CTR_TEXT("Build", "Compilación", "Build", "Build", "Build", "Build", "ビルド"),
+                 CTR_TEXT("Build", "Compilación", "Build", "Build", "Versão", "Build", "ビルド"),
                  LocalLink_BuildName());
         str = Ascii(text);
         InkColumns(&sSmall, str, &ix0, &ix1);
@@ -291,8 +291,6 @@ static void Render(const ViewState *s)
             DrawBattleMoves(s);
         else if (s->mode == MODE_BATTLE_TARGET)
             DrawBattleTarget(s);
-        else if (s->mode == MODE_BATTLE_YESNO)
-            DrawBattleYesNo(s);
         phase[2] = CtrPlatform_Ticks();
     }
     else if (s->mode == MODE_PAD)
