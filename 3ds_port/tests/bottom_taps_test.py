@@ -6,7 +6,8 @@ Extracts by name, and compiles on the host with minimal stubs:
 - src/text.c: CtrText_PrinterPage, with the real GetExtCtrlCodeLength from
   src/string_util.c and the TextPrinter structs from include/text.h;
 - src/item_menu.c: CtrBag_LastPage;
-- src/party_menu.c: CtrParty_MessagePage, over a stubbed printer page.
+- src/party_menu.c: CtrParty_MessagePage, over a stubbed printer page;
+- src/item_menu.c: CtrBag_MessagePage, the same over the bag's message.
 Character values come from include/constants/characters.h itself.
 """
 import argparse
@@ -107,6 +108,15 @@ static s16 StubPrinterPage(u8 windowId, const u8 *str)
 static u8 sCtrMessage[@MSGSIZE@];
 static const u8 *sCtrMessageSrc;
 @MESSAGEPAGE@
+
+/* ---- src/item_menu.c: the bag's message ---- */
+static s16 sBagStubPage;
+static s16 StubBagPage(void)
+{
+    return sBagStubPage;
+}
+static u8 sCtrBagMsg[CTR_VIEW_TEXT];
+@BAGPAGE@
 
 /* ---- helpers ---- */
 #define PC CHAR_PROMPT_CLEAR
@@ -391,12 +401,41 @@ static void TestPartyMessagePage(void)
     puts("PASS CtrParty_MessagePage: page 0/1/2, -1 and past-end = last, trailing \\p, cut whole codes");
 }
 
+static void TestBagMessagePage(void)
+{
+    u8 dst[CTR_VIEW_TEXT];
+    /* A TM's "It contained\nROAR.\pTeach ROAR\nto a POKeMON?", in short:
+       "AB\nC\pDE\nF". */
+    static const u8 m[] = {0xBB, 0xBC, CHAR_NEWLINE, 0xBD, PC, 0xBE, 0xBF, CHAR_NEWLINE, 0xC0};
+
+    Fill(sCtrBagMsg, sizeof(sCtrBagMsg), m, sizeof(m));
+    /* While the first page shows, the question's page is not drawn under it. */
+    sBagStubPage = 0;
+    memset(dst, 0xAA, sizeof(dst));
+    CtrBag_MessagePage(dst);
+    assert(Same(dst, m, 4));
+    sBagStubPage = 1;
+    CtrBag_MessagePage(dst);
+    assert(Same(dst, m + 5, 4));
+    /* Printed (the printer done with it): the last page. */
+    sBagStubPage = -1;
+    CtrBag_MessagePage(dst);
+    assert(Same(dst, m + 5, 4));
+    /* A message of one page is all of it. */
+    Fill(sCtrBagMsg, sizeof(sCtrBagMsg), m, 4);
+    sBagStubPage = 0;
+    CtrBag_MessagePage(dst);
+    assert(Same(dst, m, 4));
+    puts("PASS CtrBag_MessagePage: the page on show only, the last once printed");
+}
+
 int main(void)
 {
     TestTaps();
     TestPrinterPage();
     TestBagLastPage();
     TestPartyMessagePage();
+    TestBagMessagePage();
     return 0;
 }
 '''
@@ -418,6 +457,8 @@ def main():
     msg_size = re.search(r'\bsCtrMessage\[(0x[0-9A-Fa-f]+|\d+)\]', party_menu).group(1)
     message_page = block(party_menu, r'^static void CtrParty_MessagePage\(u8 \*dst\)')
     message_page = message_page.replace("CtrText_PrinterPage(", "StubPrinterPage(")
+    bag_page = block(item_menu, r'^static void CtrBag_MessagePage\(u8 \*dst\)')
+    bag_page = re.sub(r'CtrText_PrinterPage\([^;]*\)', 'StubBagPage()', bag_page)
     parts = {
         "WINDOWS_MAX": define(window_h, "WINDOWS_MAX"),
         "CTR_VIEW_TEXT": define(views_h, "CTR_VIEW_TEXT"),
@@ -434,6 +475,7 @@ def main():
         "LASTPAGE": block(item_menu, r'^static void CtrBag_LastPage\(u8 \*dst, const u8 \*src\)'),
         "MSGSIZE": msg_size,
         "MESSAGEPAGE": message_page,
+        "BAGPAGE": bag_page,
     }
     source = HARNESS
     for key, value in parts.items():
@@ -447,7 +489,7 @@ def main():
                         "-Wno-unused-function", "-I", str(REPO / "include"),
                         str(harness), "-o", str(executable)], check=True)
         subprocess.run([str(executable)], check=True)
-    print("PASS bottom taps: tap slot, printer page, bag last page, party message page")
+    print("PASS bottom taps: tap slot, printer page, bag last page, party and bag message pages")
 
 
 if __name__ == "__main__":
