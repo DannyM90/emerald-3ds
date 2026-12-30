@@ -3134,6 +3134,11 @@ void VoxelMesh_EmitGroundRow(VoxelBuilder *builder, const VoxelMapInstance *inst
     }
     /* the relief leans (voxel_relief.h); what stands on it does not */
     builder->slope = true;
+    /* the seam's skirts first, the row's whole, as they always came */
+    for (int x = x0; x < x1; ++x)
+        if (x == inst->originX || x == inst->originX + inst->width - 1
+         || y == inst->originY || y == inst->originY + inst->height - 1)
+            EmitSeamSkirt(builder, inst, x, y);
     for (int x = x0; x < x1; ++x)
     {
         unsigned first = builder->count;
@@ -3147,6 +3152,14 @@ void VoxelMesh_EmitGroundRow(VoxelBuilder *builder, const VoxelMapInstance *inst
             {
                 float shade = builder->vertices[i].shade;
 
+#ifdef VOXEL_BAKE
+                /* a light's number: marked on the console, once lit */
+                if (shade >= 2.0f)
+                {
+                    builder->vertices[i].shade = VoxelBake_Water(shade, base == VOXEL_WATER_STILL);
+                    continue;
+                }
+#endif
                 if (shade < 0.0f) shade = 0.0f;
                 if (shade > 1.0f) shade = 1.0f;
                 builder->vertices[i].shade = base + shade * VOXEL_WATER_SPAN;
@@ -3158,10 +3171,6 @@ void VoxelMesh_EmitGroundRow(VoxelBuilder *builder, const VoxelMapInstance *inst
 static void EmitGroundCells(VoxelBuilder *builder, const VoxelMapInstance *inst,
                             int x0, int x1, int y)
 {
-    for (int x = x0; x < x1; ++x)
-        if (x == inst->originX || x == inst->originX + inst->width - 1
-         || y == inst->originY || y == inst->originY + inst->height - 1)
-            EmitSeamSkirt(builder, inst, x, y);
     for (int x = x0; x < x1; ++x)
     {
         VoxelVisualShape shape = VoxelMesh_Classify(x, y);

@@ -115,7 +115,7 @@ static float BakeLight(float art, float nx, float ny, float nz, bool ray, float 
     {
         const VoxelBakeLight *o = &gVoxelBakeLights[sBakeLightHash[h]];
 
-        if (memcmp(o, &light, 7u * sizeof(float)) == 0 && o->ray == ray)
+        if (memcmp(o, &light, 7u * sizeof(float)) == 0 && o->ray == ray && o->water == 0)
             return (float)sBakeLightHash[h];
     }
     if (gVoxelBakeLightCount == (1u << BAKE_LIGHT_BITS) / 2u)
@@ -128,6 +128,37 @@ static float BakeLight(float art, float nx, float ny, float nz, bool ray, float 
             abort();
     }
     light.contact = ray ? CachedContact(x, y, z) : 1.0f;
+    gVoxelBakeLights[gVoxelBakeLightCount] = light;
+    sBakeLightHash[h] = (int32_t)gVoxelBakeLightCount;
+    return (float)gVoxelBakeLightCount++;
+}
+
+float VoxelBake_Water(float number, bool still)
+{
+    VoxelBakeLight light = gVoxelBakeLights[(unsigned)number];
+    float key[8];
+    uint32_t h;
+
+    light.water = still ? 2u : 1u;
+    memcpy(key, &light, 7u * sizeof(float));
+    key[7] = (light.ray ? 1.0f : 0.0f) + 2.0f * light.water;
+    for (h = BakeHash(key, 8) >> (32u - BAKE_LIGHT_BITS); sBakeLightHash[h] != 0;
+         h = (h + 1u) & ((1u << BAKE_LIGHT_BITS) - 1u))
+    {
+        const VoxelBakeLight *o = &gVoxelBakeLights[sBakeLightHash[h]];
+
+        if (memcmp(o, &light, 7u * sizeof(float)) == 0 && o->ray == light.ray && o->water == light.water)
+            return (float)sBakeLightHash[h];
+    }
+    if (gVoxelBakeLightCount == (1u << BAKE_LIGHT_BITS) / 2u)
+        abort();
+    if (gVoxelBakeLightCount == sBakeLightRoom)
+    {
+        sBakeLightRoom *= 2u;
+        gVoxelBakeLights = realloc(gVoxelBakeLights, sBakeLightRoom * sizeof(*gVoxelBakeLights));
+        if (gVoxelBakeLights == NULL)
+            abort();
+    }
     gVoxelBakeLights[gVoxelBakeLightCount] = light;
     sBakeLightHash[h] = (int32_t)gVoxelBakeLightCount;
     return (float)gVoxelBakeLightCount++;

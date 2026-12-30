@@ -8,6 +8,7 @@
 #include "voxel_building.h"
 #include "voxel_file.h"
 #include "voxel_lighting.h"
+#include "voxel_mesh_builder.h"
 #include "voxel_relief.h"
 #include "voxel_tree.h"
 #include "voxel_who.h"
@@ -479,11 +480,27 @@ bool VoxelBaked_Unpack(const uint8_t *src, size_t packed, uint8_t *dst, size_t r
     return out == stop;
 }
 
+/* Danny Edition: the waves' mark over a water cell's light, as the builder
+ * sets it (voxel_mesh_builder.h, VoxelMesh_EmitGroundRow) - after the light
+ * has cut the cells, as the builder's lighting did before it marked them. */
+static int16_t WaterMark(int16_t light, unsigned water)
+{
+    int32_t base = (int32_t)lrintf((water == 2u ? VOXEL_WATER_STILL : VOXEL_WATER_SEA) * 16384.0f);
+    int32_t span = (int32_t)lrintf(VOXEL_WATER_SPAN * 16384.0f);
+    int32_t v = light < 0 ? 0 : light > 16384 ? 16384 : light;
+
+    return (int16_t)(base + ((v * span + 8192) >> 14));
+}
+
 /* What a decoding works with, a thread its own. */
 typedef struct
 {
     uint8_t on[VOXEL_BAKED_MAX_TABLE];
     int16_t dark[VOXEL_BAKED_MAX_TABLE], bright[VOXEL_BAKED_MAX_TABLE], shade[VOXEL_BAKED_MAX_TABLE];
+    /* Danny Edition: a material's, a light's, a vertex's water (0, or 1 + a
+     * pond), marked once the cells are cut (WaterMark) */
+    uint8_t matWater[VOXEL_BAKED_MAX_TABLE], lightWater[VOXEL_BAKED_MAX_TABLE];
+    uint8_t water[VOXEL_BAKED_MAX_VERTICES + 256u];
     uint16_t base[VOXEL_BAKED_MAX_TABLE];
     uint8_t page[VOXEL_BAKED_MAX_TABLE];
     /* (an index is a byte over its cluster's first vertex) */
@@ -703,18 +720,28 @@ bool VoxelBaked_Decode(const uint8_t *block, const VoxelBakedEntry *entry, const
     for (unsigned i = 0; i < h->mats; ++i)
     {
         const VoxelBakedMat *m = &mats[i];
+        const bool lit = (m->nx | m->ny | m->nz) != 0;
+        /* (a lit one's normal shortened: VOXEL_BAKED_LIT_*) */
+        const int32_t length = (int32_t)m->nx * m->nx + (int32_t)m->ny * m->ny + (int32_t)m->nz * m->nz;
+        const int32_t scale = !lit || length > (1 << 27) ? 1 : length > (1 << 25) ? VOXEL_BAKED_LIT_SEA
+                            : length > (1 << 23) ? VOXEL_BAKED_LIT_STILL : VOXEL_BAKED_LIT_NEGATIVE;
+        const uint32_t art = lit ? m->art : m->art & VOXEL_BAKED_ART_MAG;
+        const int32_t sign = lit ? (scale == VOXEL_BAKED_LIT_NEGATIVE ? -1 : 1)
+                                 : (m->art & VOXEL_BAKED_ART_SIGN) ? -1 : 1;
+        const int32_t nx = m->nx * scale, ny = m->ny * scale, nz = m->nz * scale;
 
-        if ((m->nx | m->ny | m->nz) == 0)
-            w->dark[i] = w->bright[i] = (int16_t)((m->art + 1u) >> 1);
+        if (!lit)
+            w->dark[i] = w->bright[i] = (int16_t)(sign * (int32_t)art);
         else
         {
-            int32_t facing = ((int32_t)m->ny * 16384 - dx * m->nx - dz * m->nz) >> 14;
+            int32_t facing = (ny * 16384 - dx * nx - dz * nz) >> 14;
 
             facing = facing < 0 ? 0 : facing > 16384 ? 16384 : facing;
             facing = dark + (((16384 - dark) * facing + 8192) >> 14);
-            w->dark[i] = (int16_t)((m->art * (uint32_t)dark + 16384u) >> 15);
-            w->bright[i] = (int16_t)((m->art * (uint32_t)facing + 16384u) >> 15);
+            w->dark[i] = (int16_t)(sign * (int32_t)((art * (uint32_t)dark + 16384u) >> 15));
+            w->bright[i] = (int16_t)(sign * (int32_t)((art * (uint32_t)facing + 16384u) >> 15));
         }
+        w->matWater[i] = (uint8_t)(scale == VOXEL_BAKED_LIT_SEA ? 1u : scale == VOXEL_BAKED_LIT_STILL ? 2u : 0u);
     }
     for (unsigned i = 0; i < h->lights; ++i)
     {
@@ -724,6 +751,7 @@ bool VoxelBaked_Decode(const uint8_t *block, const VoxelBakedEntry *entry, const
         if (mat >= h->mats || mask >= h->masks)
             return false;
         w->shade[i] = w->on[mask] ? w->bright[mat] : w->dark[mat];
+        w->lightWater[i] = w->matWater[mat];
     }
     for (unsigned i = 0; i < h->vertices; ++i)
     {
@@ -732,6 +760,7 @@ bool VoxelBaked_Decode(const uint8_t *block, const VoxelBakedEntry *entry, const
         if (l >= h->lights)
             return false;
         w->light[i] = w->shade[l];
+        w->water[i] = w->lightWater[l];
     }
 
     /* Each ground cluster's page. */
@@ -889,7 +918,7 @@ bool VoxelBaked_Decode(const uint8_t *block, const VoxelBakedEntry *entry, const
                 v->x = (int16_t)(ox + xy[i * 2u]);
                 v->y = (int16_t)(oy + xy[i * 2u + 1u]);
                 v->z = (int16_t)(oz + z[i]);
-                v->shade = w->light[i];
+                v->shade = w->water[i] != 0 ? WaterMark(w->light[i], w->water[i]) : w->light[i];
                 ++v;
                 w->place[i] = (uint16_t)kept++;
             }

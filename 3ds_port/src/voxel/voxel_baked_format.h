@@ -124,7 +124,17 @@ typedef struct
 } VoxelBakedChunk;
 
 /* What a vertex's shade is worked out from: its drawing's own light times its
- * contact (1/32768), and its normal (1/16384; none: `art` as it is). */
+ * contact (1/16384, its sign the top bit: Danny Edition, whose grass tufts
+ * sway where the shade is negative), and its normal (1/16384; none: `art` as
+ * it is). */
+#define VOXEL_BAKED_ART_SIGN 0x8000u
+#define VOXEL_BAKED_ART_MAG 0x7fffu
+/* Danny Edition: a lit material's `art` is 1/32768 as before, and its normal
+ * shortened by one of these marks its shade negative (a grass tuft's swaying
+ * top) or water's, the waves' mark over the light (voxel_mesh_builder.h). */
+#define VOXEL_BAKED_LIT_SEA 2
+#define VOXEL_BAKED_LIT_STILL 4
+#define VOXEL_BAKED_LIT_NEGATIVE 8
 typedef struct { uint16_t art; int16_t nx, ny, nz; } VoxelBakedMat;
 
 typedef struct { uint16_t tile; uint8_t last, kind; int16_t x, y, z; } VoxelBakedCluster;

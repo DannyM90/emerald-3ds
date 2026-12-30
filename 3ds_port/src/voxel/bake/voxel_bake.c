@@ -131,6 +131,37 @@ static void Refuse(const char *why)
     (table)[count] = (value); \
     return (count)++;
 
+/* A material's `art` (voxel_baked_format.h): 1/16384, its sign the top bit
+ * (Danny Edition: a grass tuft's swaying top is negative). */
+static uint16_t ArtOf(float shade)
+{
+    long mag = lrintf(fabsf(shade) * 16384.0f);
+
+    if (mag > VOXEL_BAKED_ART_MAG)
+        mag = VOXEL_BAKED_ART_MAG;
+    return (uint16_t)((shade < 0.0f ? VOXEL_BAKED_ART_SIGN : 0u) | (unsigned)mag);
+}
+
+/* A lit material (Danny Edition): its normal shortened to mark a shade
+ * kept negative or water's (VOXEL_BAKED_LIT_*, voxel_baked_format.h), the
+ * art as it is otherwise. */
+static VoxelBakedMat LitMatOf(const VoxelBakeLight *light)
+{
+    float art = light->art * light->contact, scale = 16384.0f;
+
+    if (light->water != 0)
+        scale /= light->water == 2u ? (float)VOXEL_BAKED_LIT_STILL : (float)VOXEL_BAKED_LIT_SEA;
+    else if (art < 0.0f)
+    {
+        scale /= (float)VOXEL_BAKED_LIT_NEGATIVE;
+        art = -art;
+    }
+    if (art < 0.0f)
+        art = 0.0f;
+    return (VoxelBakedMat){(uint16_t)lrintf(art * 32768.0f), (int16_t)lrintf(light->n[0] * scale),
+                           (int16_t)lrintf(light->n[1] * scale), (int16_t)lrintf(light->n[2] * scale)};
+}
+
 static unsigned MatOf(VoxelBakedMat mat)
 {
     FIND_OR_ADD(sMats, sMatCount, mat)
@@ -196,6 +227,7 @@ static void Note(const VoxelVertex *const *v, unsigned type, unsigned kind, int 
         Point *q = &p.p[i];
         float shade = v[i]->shade;
 
+
         q->x = VoxelPack_Quantise(v[i]->x, VOXEL_POS_SCALE, &stats);
         q->y = VoxelPack_Quantise(v[i]->y, VOXEL_POS_SCALE, &stats);
         q->z = VoxelPack_Quantise(v[i]->z, VOXEL_POS_SCALE, &stats);
@@ -214,7 +246,7 @@ static void Note(const VoxelVertex *const *v, unsigned type, unsigned kind, int 
         if (shade >= 2.0f)
             q->light = (int32_t)shade;
         else
-            q->light = (int32_t)(RAW | MatOf((VoxelBakedMat){(uint16_t)lrintf(shade * 32768.0f), 0, 0, 0}));
+            q->light = (int32_t)(RAW | MatOf((VoxelBakedMat){ArtOf(shade), 0, 0, 0}));
         south += v[i]->z - v[i]->y;
         east += v[i]->x;
     }
@@ -403,9 +435,8 @@ static void SettleLights(void)
     {
         const Wanted *w = &wanted[i];
         const VoxelBakeLight *light = &gVoxelBakeLights[w->light];
-        VoxelBakedMat mat = {(uint16_t)lrintf(light->art * light->contact * 32768.0f),
-                             (int16_t)lrintf(light->n[0] * 16384.0f), (int16_t)lrintf(light->n[1] * 16384.0f),
-                             (int16_t)lrintf(light->n[2] * 16384.0f)};
+        VoxelBakedMat mat = LitMatOf(light);
+
         unsigned mask;
 
         for (mask = 0; mask < sMaskCount; ++mask)

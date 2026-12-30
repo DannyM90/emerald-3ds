@@ -22,6 +22,9 @@ typedef struct
     bool ray;           /* lit from a point: a shadow can fall on it */
     bool known;         /* `lit` worked out (VoxelBake_Visible) */
     uint32_t lit[3];    /* bit k: the sun of key k reaches it */
+    /* Danny Edition: its shade marked as water's, for the waves
+     * (VOXEL_WATER_SEA, voxel_mesh_builder.h): 0 not, 1 the sea, 2 still */
+    uint8_t water;
 } VoxelBakeLight;
 
 /* What the last quads were, by their first triangle's place in the builder:
@@ -46,6 +49,9 @@ float VoxelBake_Shade(unsigned light, unsigned key);
  * and the merging of a lattice): a normal's number, for the face term. */
 float VoxelBake_Normal(float x, float y, float z);
 float VoxelBake_MixShade(float p, float q, float t);
+/* Danny Edition: the number of light `number` marked as water's (still: a
+ * pond's), which the console turns into the waves' mark after lighting. */
+float VoxelBake_Water(float number, bool still);
 bool VoxelBake_SpanLinear(const float *shade, int a0, int c0, int wa, int wc);
 
 #endif
