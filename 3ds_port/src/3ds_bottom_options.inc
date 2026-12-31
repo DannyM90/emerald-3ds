@@ -58,9 +58,6 @@ static const OptRowDef sRowsMenus[] = {
     EXTRA_ROW("classic_menus"),
     EXTRA_ROW("live_party"),
     EXTRA_ROW("live_bag"),
-    EXTRA_ROW("live_pokenav"),
-    EXTRA_ROW("pass_style"),
-    EXTRA_ROW("dex_top"),
     EXTRA_ROW("bag_sort"),
     EXTRA_ROW("more_registered"),
     EXTRA_ROW("rename_mon"),
@@ -91,6 +88,9 @@ static const OptRowDef sRowsPicture[] = {
     EXTRA_ROW("voxel_depth"),
     EXTRA_ROW("voxel_shadows"),
     EXTRA_ROW("voxel_sprite_filter"),
+    /* Danny Edition: the HD pass and Pokédex on the top screen */
+    EXTRA_ROW("pass_style"),
+    EXTRA_ROW("dex_top"),
 };
 static const OptRowDef sRowsEffects[] = {
     GAME_ROW(OPT_VOXEL_BATTLE, CTR_TEXT("3D BATTLE", "COMBATE 3D", "COMBAT 3D", "BATTAGLIA 3D", "BATALHA 3D", "3D-KAMPF", "3D バトル")),
@@ -100,6 +100,8 @@ static const OptRowDef sRowsEffects[] = {
     EXTRA_ROW("battle_slow_faint"),
 #endif
     EXTRA_ROW("fly_enhanced"),
+    /* Danny Edition */
+    EXTRA_ROW("town_life"),
 };
 #ifdef CTR_STEREO_BATTLE
 /* The battle's Pokémon in depth planes (3ds_stereo_battle.c), experimental:
@@ -114,7 +116,6 @@ static const OptRowDef sRowsField[] = {
     EXTRA_ROW("follower"),
     EXTRA_ROW("run_indoors"),
     EXTRA_ROW("field_hms"),
-    EXTRA_ROW("town_life"),
 #if GAME_LANGUAGE != LANGUAGE_JAPANESE
     EXTRA_ROW("npc_names"),
 #endif
@@ -245,6 +246,8 @@ static const OptRowDef sRowsTools[] = {
     EXTRA_ROW("open_pc"),
     EXTRA_ROW("move_relearner"),
     EXTRA_ROW("time_of_day"),
+    /* Danny Edition: MENUS is full since 0.6.2 */
+    EXTRA_ROW("live_pokenav"),
 };
 static const OptGroupDef sGroupsExtras[] = {
     GROUP(CTR_TEXT("TOOLS", "HERRAMIENTAS", "OUTILS", "STRUMENTI", "FERRAMENTAS", "HELFER", "TOOLS"), sRowsTools),
