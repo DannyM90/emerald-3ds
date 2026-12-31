@@ -44,6 +44,7 @@ typedef struct { const void *primary, *secondary; int mapGroup, mapNum; bool act
     unsigned phase, page, left; VoxelAtlasMap map; } VoxelAtlasJob;
 typedef struct { C3D_Tex tex, extra[1]; const void *primaryTileset, *secondaryTileset;
     uint32_t stamp, generation, extension; bool extendPending; uint32_t askFrame, extendRounds; bool valid;
+    bool haveMean; float mean[3]; /* Danny Edition: CtrVoxel_Backdrop */
     VoxelAtlasMap map; } VoxelAtlasSlot;
 static VoxelAtlasSlot sAtlases[VOXEL_ATLAS_SLOTS];
 static struct { VoxelAtlasJob job; VoxelAtlasSlot *slot; bool forView, ready; } sAtlasJob;
