@@ -8,7 +8,9 @@ SHELL := bash
 DEVKITPRO ?= /opt/devkitpro
 DEVKITARM ?= $(DEVKITPRO)/devkitARM
 CTRULIB := $(DEVKITPRO)/libctru
-CC := $(DEVKITARM)/bin/arm-none-eabi-gcc
+# Optional transparent compiler wrapper for CI; do not override host tool
+# compilers through recursive make command-line CC assignments.
+CC := $(or $(EMERALD3DS_CC),$(DEVKITARM)/bin/arm-none-eabi-gcc)
 ARCH := -march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft
 CPPFLAGS := -DPORTABLE -DPLATFORM_3DS -D__3DS__ -Iinclude -I$(CTRULIB)/include
 CFLAGS := $(ARCH) -O2 -g -std=gnu99 -Wall -Wextra -Werror -ffunction-sections -fdata-sections
@@ -490,6 +492,11 @@ VERIFY_HOST_CHECKS += verify-idle-anim-end
 verify-idle-anim-end:
 	HOSTCC="$(HOSTCC)" "$(PYTHON)" -B tests/idle_anim_end_test.py --tree $(ROOT)
 
+.PHONY: verify-storage-native
+VERIFY_HOST_CHECKS += verify-storage-native
+verify-storage-native:
+	"$(PYTHON)" tests/storage_native_test.py --cc "$(HOSTCC)"
+
 .PHONY: verify-field-view
 verify-field-view: build/field_view_test$(EXESUFFIX)
 	./build/field_view_test$(EXESUFFIX)
@@ -572,6 +579,27 @@ verify-randomizer-locales:
 build/randomizer_test$(EXESUFFIX): tests/randomizer_test.c src/3ds_randomizer_core.c include/3ds_randomizer.h
 	@mkdir -p build
 	$(HOSTCC) -std=c99 -O2 -Wall -Wextra -Werror -Iinclude tests/randomizer_test.c src/3ds_randomizer_core.c -o $@
+
+VERIFY_HOST_CHECKS += verify-npc-names
+.PHONY: verify-npc-names
+verify-npc-names:
+	HOSTCC="$(HOSTCC)" "$(PYTHON)" -B tests/npc_names_test.py --tree "$(ROOT)"
+
+VERIFY_HOST_CHECKS += verify-battle-info
+.PHONY: verify-battle-info
+verify-battle-info:
+	HOSTCC="$(HOSTCC)" "$(PYTHON)" -B tests/battle_info_test.py --tree "$(ROOT)"
+
+VERIFY_HOST_CHECKS += verify-relearn-moves
+.PHONY: verify-relearn-moves
+verify-relearn-moves:
+	HOSTCC="$(HOSTCC)" "$(PYTHON)" -B tests/relearn_moves_test.py --tree "$(ROOT)"
+
+VERIFY_HOST_CHECKS += verify-comforts
+.PHONY: verify-comforts
+verify-comforts:
+	HOSTCC="$(HOSTCC)" "$(PYTHON)" -B tests/later_comforts_test.py --tree "$(ROOT)"
+	HOSTCC="$(HOSTCC)" "$(PYTHON)" -B tests/held_items_test.py --tree "$(ROOT)"
 
 VERIFY_HOST_CHECKS += verify-sprite-fixes
 .PHONY: verify-sprite-fixes

@@ -61,6 +61,16 @@ static const OptRowDef sRowsMenus[] = {
     EXTRA_ROW("live_pokenav"),
     EXTRA_ROW("pass_style"),
     EXTRA_ROW("dex_top"),
+    EXTRA_ROW("bag_sort"),
+    EXTRA_ROW("more_registered"),
+    EXTRA_ROW("rename_mon"),
+};
+/* The held items and the berries. */
+static const OptRowDef sRowsHeld[] = {
+    EXTRA_ROW("move_item"),
+    EXTRA_ROW("release_item"),
+    EXTRA_ROW("pickup_notice"),
+    EXTRA_ROW("berry_list"),
 };
 static const OptRowDef sRowsSystem[] = {
     EXTRA_ROW("speed"),
@@ -105,12 +115,24 @@ static const OptRowDef sRowsField[] = {
     EXTRA_ROW("run_indoors"),
     EXTRA_ROW("field_hms"),
     EXTRA_ROW("town_life"),
+#if GAME_LANGUAGE != LANGUAGE_JAPANESE
+    EXTRA_ROW("npc_names"),
+#endif
 };
 static const OptRowDef sRowsHelpers[] = {
     EXTRA_ROW("map_encounters"),
     EXTRA_ROW("repel_steps"),
     EXTRA_ROW("repel_prompt"),
     EXTRA_ROW("remote_pc"),
+    EXTRA_ROW("stat_changes"),
+    EXTRA_ROW("battle_turns"),
+};
+static const OptRowDef sRowsMoves[] = {
+    EXTRA_ROW("relearn_moves"),
+    EXTRA_ROW("relearn_more"),
+    EXTRA_ROW("forget_hms"),
+    EXTRA_ROW("move_effect"),
+    EXTRA_ROW("status_immunity"),
 };
 static const OptRowDef sRowsClock[] = {
     EXTRA_ROW("day_night"),
@@ -124,6 +146,9 @@ static const OptRowDef sRowsRules[] = {
     EXTRA_ROW("move_split"),
     EXTRA_ROW("ivs_evs"),
     EXTRA_ROW("infinite_tms"),
+    EXTRA_ROW("no_field_poison"),
+    EXTRA_ROW("catch_swap"),
+    EXTRA_ROW("no_match_calls"),
 };
 static const OptRowDef sRowsExp[] = {
     EXTRA_ROW("exp_catch"),
@@ -167,6 +192,7 @@ static const OptRowDef sRowsItems[] = {
 static const OptGroupDef sGroupsGeneral[] = {
     GROUP(CTR_TEXT("BASICS", "BÁSICAS", "DE BASE", "BASE", "BÁSICAS", "BASIS", "きほん"), sRowsBasics),
     GROUP(CTR_TEXT("MENUS", "MENÚS", "MENUS", "MENU", "MENUS", "MENÜS", "メニュー"), sRowsMenus),
+    GROUP(CTR_TEXT("ITEMS", "OBJETOS", "OBJETS", "OGGETTI", "ITENS", "ITEMS", "どうぐ"), sRowsHeld),
     GROUP(CTR_TEXT("SYSTEM", "SISTEMA", "SYSTÈME", "SISTEMA", "SISTEMA", "SYSTEM", "システム"), sRowsSystem),
 };
 static const OptGroupDef sGroups3d[] = {
@@ -180,6 +206,7 @@ static const OptGroupDef sGroups3d[] = {
 static const OptGroupDef sGroupsWorld[] = {
     GROUP(CTR_TEXT("FIELD", "CAMPO", "TERRAIN", "CAMPO", "CAMPO", "FELD", "フィールド"), sRowsField),
     GROUP(CTR_TEXT("HELPERS", "AYUDAS", "AIDES", "AIUTI", "AJUDAS", "HILFEN", "べんり"), sRowsHelpers),
+    GROUP(CTR_TEXT("MOVES", "MOVIM.", "CAPACITÉS", "MOSSE", "GOLPES", "ATTACKEN", "わざ"), sRowsMoves),
     GROUP(CTR_TEXT("CLOCK", "RELOJ", "HORLOGE", "OROLOGIO", "RELÓGIO", "UHR", "とけい"), sRowsClock),
 };
 static const OptGroupDef sGroupsGame[] = {

@@ -849,6 +849,12 @@ static void TouchReleased(u8 mode)
     }
     /* The boxes have the whole screen, their picture in the middle of it,
      * and take the tap themselves, in pixels of that picture. */
+    /* The boxes drawn here take it as a tap or a drag (3ds_bottom_storage.inc). */
+    if (mode == MODE_STORAGE && sShown.native == NATIVE_STORAGE)
+    {
+        StorageReleased(&sShown, sTouch.pressed, sTouch.dragged, sTouch.lastX, sTouch.lastY);
+        return;
+    }
     if (mode == MODE_STORAGE)
     {
         int x = sTouch.lastX - CTR_BOTTOM_WIN_X, y = sTouch.lastY - CTR_BOTTOM_WIN_Y;
@@ -949,6 +955,7 @@ static u8 ProcessTouch(u8 mode)
         }
         sTouch.active = FALSE;
         sTouch.bag = FALSE;
+        sStoDrag.from = HIT_NONE;
         return HIT_NONE;
     }
     if (TouchToGamePicture(in, mode))
@@ -976,6 +983,9 @@ static u8 ProcessTouch(u8 mode)
         TouchReleased(mode);
         return HIT_NONE;
     }
+    /* A drag on the boxes shows what it carries under the finger. */
+    if (mode == MODE_STORAGE && sShown.native == NATIVE_STORAGE)
+        StorageTouchMoved(&sShown, sTouch.pressed, sTouch.active, sTouch.dragged, sTouch.lastX, sTouch.lastY);
     if (!sTouch.active || sTouch.dragged)
         return HIT_NONE;
     return sTouch.pressed;

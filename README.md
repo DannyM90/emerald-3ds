@@ -96,7 +96,7 @@ interface on the bottom screen replaces the START menu. Enable the optional
 | **Event legendaries** | Jirachi, Deoxys, Celebi, Mew, Latias and Latios, Lugia and Ho-Oh can be met in the game itself, through new quests and the event tickets. |
 | **Game modes** | Optional Nuzlocke tracker and a randomizer for wild Pokémon, starters and trainers, by one reproducible seed. |
 | **Local wireless play** *(experimental)* | Union Room, trades, battles, Berry Blender, minigames and link contests between 3DS systems nearby. |
-| **Enhancements** | All optional: physical/special split, IVs and EVs on the summary, infinite TMs, running indoors, Repel prompt, visible (and aggressive) wild Pokémon, a remote PC, battle speed, enhanced flying, faster speeds and more. |
+| **Enhancements** | All optional: physical/special split, status immunity, IVs and EVs on the summary, infinite TMs, running indoors, Repel prompt, visible (and aggressive) wild Pokémon, a remote PC, battle speed, enhanced flying, faster speeds and more. |
 | **Built from your own cartridge** | The builder generates the game data locally from your own dump. No ROM content is distributed. |
 
 ### A new perspective on Hoenn
@@ -202,7 +202,7 @@ When an existing save is present, each desktop-builder install creates a new bac
 
 ### Linux and macOS
 
-Run the builder from source with **Python 3.11+ and Pillow**, using the `payload/` folder from the matching release ZIP:
+Run the builder from source with **Python 3.12+ and Pillow**, using the `payload/` folder from the matching release ZIP:
 
 ```sh
 python -m emerald3ds_builder --payload /path/to/payload install --rom /path/to/rom.gba --sd /path/to/card
@@ -227,6 +227,8 @@ in the releases.
 | Data builder | [`builder/`](builder/) | Creates the data pack locally from the player's own supported ROM. |
 
 ## Building from source
+
+Use Python 3.12 or newer for native development (3.15, the release's version, is recommended). Reproducible release builds use the exact Python and Pillow pins in `upstream.lock`. The browser builder uses its own Pyodide runtime.
 
 ```sh
 python tools/bootstrap.py        # pinned upstream + patches + port -> build/upstream

@@ -8,7 +8,9 @@
  * between them; everything happens here while the top screen keeps the
  * world. The game's party menu, summary, bag and Pokédex are drawn here from
  * the game's own state (3ds_bottom_game.inc, the views of 3ds_game_views.h),
- * never as their picture. With CLASSIC MENUS on, and for the PokéNav, the
+ * never as their picture; so are the PC's boxes, over the whole screen, with
+ * the Pokémon chosen on the top screen (3ds_bottom_storage.inc,
+ * _storage_top.inc). With CLASSIC MENUS on, and for the PokéNav, the
  * boxes and the game's trainer card, it is the game's 240x160 picture 1:1 in
  * a window in the middle (CtrVideo_BottomInUse, CTR_BOTTOM_WIN_X/Y), drawn by
  * the compositor; a tap on it goes to the game in pixels of that picture
@@ -71,6 +73,9 @@
  *       the battle menus, their plates' pictures and their warm-up;
  *   render, rects, keys_dirty, dirty
  *       the whole redraw, and the part of it a change needs;
+ *   storage, storage_top
+ *       the PC's boxes drawn here (after rects, for their part redraws) and
+ *       their Pokémon on the top screen;
  *   plans, nav, taps, actions, focus
  *       input: buttons pressed for the player, the PokéNav, what a tap does,
  *       the touch itself, the dock walked with the buttons;
@@ -119,11 +124,16 @@
 #include "menu.h"
 #include "new_game.h"
 #include "overworld.h"
+#include "battle_pike.h"
+#include "battle_pyramid.h"
+#include "link.h"
+#include "field_specials.h"
 #include "palette.h"
 #include "party_menu.h"
 #include "pokedex.h"
 #include "pokemon.h"
 #include "pokemon_icon.h"
+#include "pokemon_storage_system.h"
 #include "pokemon_summary_screen.h"
 #include "pokenav.h"
 #include "decompress.h"
@@ -146,7 +156,9 @@
 #include "text_window.h"
 #include "util.h"
 #include "wild_encounter.h"
+#include "constants/abilities.h"
 #include "constants/battle_frontier.h"
+#include "constants/battle_move_effects.h"
 #include "constants/items.h"
 #include "constants/maps.h"
 #include "constants/moves.h"
@@ -421,8 +433,29 @@ typedef struct
     u16 species, iconSpecies, hp, maxHp;
     u8 deoxys;
     u8 level, gender, live;
+    u8 effect;        /* the chosen move against it, EFF_* (3ds_bottom_battleinfo.inc) */
     u8 nick[POKEMON_NAME_LENGTH + 1];
 } TargetView;
+
+/* A battler's stats raised or lowered in the battle, -6 to 6 each. */
+#define STAGE_STATS 7
+enum { STAGE_FOE_LEFT, STAGE_FOE_RIGHT, STAGE_OWN, STAGE_LINES };
+typedef struct
+{
+    u8 shown;
+    s8 stage[STAGE_STATS];
+    u8 nick[POKEMON_NAME_LENGTH + 1];
+} StageLine;
+
+/* The weather and what holds on each side of the field, with the turns left,
+ * the one being chosen included. */
+enum { SKY_NONE, SKY_RAIN, SKY_SANDSTORM, SKY_SUN, SKY_HAIL };
+enum { SIDE_REFLECT, SIDE_LIGHT_SCREEN, SIDE_SAFEGUARD, SIDE_SPIKES, SIDE_MIST, SIDE_EFFECTS };
+typedef struct
+{
+    u8 sky, skyTurns;           /* 0 turns: it stays until another takes its place */
+    u8 side[2][SIDE_EFFECTS];   /* by B_SIDE_*: the turns left, the layers of SPIKES; 0 for none */
+} TurnsView;
 
 enum { HELD_NONE, HELD_ITEM, HELD_MAIL };
 
@@ -441,6 +474,13 @@ typedef struct
 
 /* The wild list's rows a page. */
 #define ENC_SHOWN 6
+
+/* A row of the map's berry list: the trees of one route with the same berry,
+ * ready to pick (0 hours) or growing (the hours until the first is). */
+typedef struct
+{
+    u8 mapsec, berry, trees, hours;
+} BerryRow;
 
 /* The Safari Zone's panel, in the MAP's place while the player is in it
  * (3ds_bottom_field.inc): its six areas, the visit's balls and steps, the
@@ -487,6 +527,36 @@ typedef struct
     u8 flash[CTR_BLENDER_PLAYERS];          /* 0 none, else frames into it */
 } BlendAnim;
 
+/* A slot of the PC's boxes or of the party, as the native boxes draw it
+ * (3ds_bottom_storage.inc): SPECIES_NONE for an empty one. */
+typedef struct
+{
+    u16 iconSpecies;
+    u16 item;
+    u32 personality;
+    u8 level, egg, fainted, unused;
+} StorageSlot;
+
+/* The PC's boxes drawn here: the game's view of them and what is on show. */
+struct StorageState
+{
+    struct CtrStorageView v;
+    StorageSlot box[IN_BOX_COUNT];
+    StorageSlot party[PARTY_SIZE];
+    u8 boxName[BOX_NAME_LENGTH + 1], boxCount;
+    u8 chooseName[BOX_NAME_LENGTH + 1], chooseCount;
+    u8 canSummary;          /* the dock's SUMMARY is offered */
+    u16 heldIcon;           /* the Pokémon in hand's icon */
+    u32 heldPersonality;
+    u32 wallKey;            /* the box's wallpaper */
+    /* A drag going on (from a slot's hit, the finger), and a drop the game
+     * is still carrying out (from, to, what). */
+    u8 dragFrom, dropFrom, dropTo;
+    s16 dragX, dragY;
+    u16 dropIcon;
+    u32 dropPersonality;
+};
+
 /* Everything a redraw reads. Zeroed before every snapshot: memcmp-safe. */
 typedef struct
 {
@@ -530,6 +600,11 @@ typedef struct
      * clock-not-restored banner. */
     u8 encOn, encView, encPage, encPages, encMethod, encCount, encTotal, encCaught;
     u8 encUncaught, encTogglePage;
+    /* The title's two lists: the wild one is on (encOn is for either), the
+     * berries' is; and of encView, that it is the berries' (encPage and
+     * encPages are its pages then). */
+    u8 wildOn, berryOn, berryView, berryCount;
+    BerryRow berry[ENC_SHOWN];
     u8 repelShown, clockNotice;
     u16 repelSteps;
     EncRow enc[ENC_SHOWN];
@@ -579,6 +654,11 @@ typedef struct
     u8 safariBalls;
     u8 partyBalls[PARTY_SIZE];        /* PARTY_BALL_*, as the game's party indicator */
     struct ChooseMoveStruct moves4;
+    u8 moveEffect[MAX_MON_MOVES][2];  /* EFF_*, a move against the foe or, with twoFoes, the left and the right one */
+    bool8 twoFoes;
+    bool8 effectRoom;                 /* MOVE EFFECT is on here: the plates are taller, with room for it */
+    StageLine stages[STAGE_LINES];
+    TurnsView turns;
     TargetView targets[MAX_BATTLERS_COUNT];   /* by target plate */
     u8 text[256];
     /* The game's screen drawn here from its state (3ds_bottom_game.inc),
@@ -614,11 +694,20 @@ typedef struct
     struct CtrEasyChatView ec;
     /* The Rental Pokemon screens, over the controller (3ds_bottom_factory.inc). */
     struct CtrFactoryView fac;
+    /* The PC's boxes, over the whole screen (3ds_bottom_storage.inc). */
+    struct StorageState sto;
 } ViewState;
 
 /* NATIVE_BLANK: one of those whose view is not there yet: the section's
  * backdrop alone, never the game's picture. */
-enum { NATIVE_NONE, NATIVE_PARTY, NATIVE_SUMMARY, NATIVE_BAG, NATIVE_DEX, NATIVE_LIVENAV, NATIVE_BLANK };
+enum { NATIVE_NONE, NATIVE_PARTY, NATIVE_SUMMARY, NATIVE_BAG, NATIVE_DEX, NATIVE_LIVENAV, NATIVE_BLANK, NATIVE_STORAGE };
+
+/* The PC's boxes drawn here (3ds_bottom_storage.inc, _storage_top.inc), for
+ * the pieces before them. */
+static void SnapshotStorage(ViewState *s);
+static void StoragePrefetch(const ViewState *s);
+static void DrawStorage(const ViewState *s);
+static void StorageTopFrame(const ViewState *s);
 
 /* Which of the game's bag is on show. */
 enum { BAG_VIEW_NONE, BAG_VIEW_SECTION, BAG_VIEW_WHOLE };
@@ -788,7 +877,7 @@ enum { MAP_FLY_NONE, MAP_FLY_GREY, MAP_FLY_READY };
 static s16 sMapViewX, sMapViewY;
 /* Map extras: the wild list instead of the map, its page; the load
  * (CtrClockStore_LoadSerial) whose clock banner was dismissed. */
-static bool8 sEncView, sEncUncaught;
+static bool8 sEncView, sEncUncaught, sBerryView;
 static u8 sEncPage;
 /* The Safari Zone area whose wild list was asked for on its panel, or
  * SAFARI_AREAS for the one the player is in. */
@@ -836,7 +925,7 @@ enum
     HIT_QUICK_BALL_PREV,
     HIT_QUICK_BALL_NEXT,
     HIT_MAP = 0x90,
-    HIT_MAP_INFO,          /* the title: map <-> wild list (map extras) */
+    HIT_MAP_INFO,          /* the title: map, wild list, berry list (map extras) */
     HIT_MAP_FILTER,        /* the wild list: show only uncaught species */
     HIT_MAP_PAGE,          /* the wild list: its next page */
     HIT_CLOCK_NOTICE,      /* the clock banner: hide it */
@@ -877,6 +966,7 @@ static u8 HitTest(int x, int y)
 #include "3ds_bottom_battlemenu.inc"
 /* The live PokéNav (3ds_bottom_livenav.inc), read with the other views. */
 static void SnapshotLiveNav(ViewState *s);
+#include "3ds_bottom_battleinfo.inc"
 #include "3ds_bottom_snapshot.inc"
 #include "3ds_bottom_shell.inc"
 #include "3ds_bottom_field.inc"
@@ -900,6 +990,8 @@ static void SnapshotLiveNav(ViewState *s);
 #include "3ds_bottom_battlewarm.inc"
 #include "3ds_bottom_render.inc"
 #include "3ds_bottom_rects.inc"
+#include "3ds_bottom_storage.inc"
+#include "3ds_bottom_storage_top.inc"
 #include "3ds_bottom_keys_dirty.inc"
 #include "3ds_bottom_dirty.inc"
 #include "3ds_bottom_plans.inc"
@@ -1246,7 +1338,7 @@ void CtrBottom_SoftReset(void)
     sCardBack = FALSE;
     sCardView = CARD_VIEW_CARD;
     sPickMapsec = MAPSEC_NONE;
-    sEncView = sEncUncaught = FALSE;
+    sEncView = sEncUncaught = sBerryView = FALSE;
     sEncPage = 0;
     sSafariListArea = SAFARI_AREAS;
     sSaveStep = SAVE_ASK;
@@ -1317,6 +1409,7 @@ void CtrBottom_Frame(void)
         sBattleTap = HIT_NONE;
 
     sFrames = frames;
+    NoteSeenSpecies();
     /* A window over the options goes with them. */
     if (!sMenuOptions && sScreen != SCR_OPTION)
         sOptPopup = OPT_POPUP_NONE;
@@ -1419,7 +1512,7 @@ void CtrBottom_Frame(void)
         /* A native view's icons are all in its area (an item described, a
          * mon's): that drawn again, unless the header's Y waited too. */
         if (sState.native && sState.native == sShown.native && !sHeaderYMissing && !sForceRedraw
-         && sShown.mode != 0xFF && !CtrVideo_BottomWhole())
+         && sShown.mode != 0xFF && !CtrVideo_BottomWhole() && sState.native != NATIVE_STORAGE)
             sAreaRedraw = TRUE;
         else
             sForceRedraw = TRUE;
@@ -1430,6 +1523,8 @@ void CtrBottom_Frame(void)
     FactoryTopFrame(&sState);
     /* Danny Edition: the Pokédex's top screen in HD. */
     DexHdFrame();
+    /* The boxes' Pokémon on the top screen. */
+    StorageTopFrame(&sState);
     /* Danny Edition: the main menu's card is the HD pass's (PassTopFrame), not
      * the developer's TitleTopFrame. */
     (void)TitleTopFrame;

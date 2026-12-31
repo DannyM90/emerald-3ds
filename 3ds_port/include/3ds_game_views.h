@@ -123,8 +123,11 @@ struct CtrSummaryView
 };
 
 bool8 CtrSummary_GetView(struct CtrSummaryView *view);
-/* The summary from the field's or a battle's party menu is up (drawn here). */
+/* The summary from the field's or a battle's party menu, or from the boxes,
+ * is up (drawn here). */
 bool8 CtrSummary_InWindow(void);
+/* That summary was opened from the boxes: the dock leaves for no other screen. */
+bool8 CtrSummary_FromBoxes(void);
 void CtrSummary_NativeTap(u8 kind, u8 index);
 
 /* ------------------------------------------------------------ bag */
@@ -161,6 +164,7 @@ struct CtrBagView
     u8 flags[CTR_BAG_ROWS];
     u8 names[CTR_BAG_ROWS][CTR_BAG_NAME];
     u16 item;               /* the item described or acted on */
+    u8 sort;                /* SORT BAG's button: 0 none, 1 by kind, 2 by name */
     u8 numEntries;
     s8 entryCursor;         /* among the entries shown */
     u8 entryPos[CTR_BAG_ENTRIES];  /* each one's place in the game's menu */
@@ -178,6 +182,10 @@ bool8 CtrBag_InWindow(void);
 /* A point of the item list, its rows counted in 1/256s from its top, in
  * pixels of the bag's picture (for CtrBag_Touch). */
 void CtrBag_ListPoint(s32 row256, s16 *x, s16 *y);
+/* SORT BAG's button (START does the same). */
+void CtrBag_TapSort(void);
+/* The key item is registered (MORE REGISTERED: one of up to four). */
+bool8 CtrRegistered_Has(u16 item);
 /* The pocket name's arrows: the previous (-1) or next (1) pocket. */
 void CtrBag_TapPocket(s8 dir);
 /* How many: delta more (fewer), as the d-pad would count. */
@@ -313,6 +321,94 @@ u16 CtrPokedex_CaughtDexNum(void);
 void CtrPokedex_CaughtTap(void);
 /* The game's caught mark: 8x16, 4bpp. */
 const u8 *CtrPokedex_CaughtBallGfx(void);
+
+/* ------------------------------------------------------------ the PC's boxes */
+
+/*
+ * The boxes drawn natively over the whole bottom screen (without the
+ * classic menus, 3ds_bottom_storage.inc): the game's storage code runs as
+ * always, says here what it waits for, and takes the layout's taps
+ * (CtrStorage_NativeTap) where it takes the buttons - the cursor goes to
+ * the slot tapped and A, or the menu's first entry, is done there - so every
+ * change to the boxes and the party is still its own. The box's and the
+ * party's Pokémon are read from the save (gPokemonStoragePtr, gPlayerParty).
+ */
+enum
+{
+    CTR_STORAGE_VIEW_NONE,        /* not open */
+    CTR_STORAGE_VIEW_LOADING,     /* being set up, or opened again in another option */
+    CTR_STORAGE_VIEW_IDLE,        /* waiting for input in the boxes */
+    CTR_STORAGE_VIEW_BUSY,        /* the cursor moving, a box scrolling, a Pokémon being picked up... */
+    CTR_STORAGE_VIEW_MESSAGE,     /* a message waiting to go on (msg) */
+    CTR_STORAGE_VIEW_MENU,        /* one of the PC's menus (entries), with its message */
+    CTR_STORAGE_VIEW_YESNO,       /* a question (msg), YES or NO */
+    CTR_STORAGE_VIEW_CHOOSE_BOX,  /* which box (chooseBox), with its message */
+    CTR_STORAGE_VIEW_MARKINGS,    /* the markings menu */
+    CTR_STORAGE_VIEW_ITEM_INFO,   /* an item's description (infoItem), waiting to go on */
+};
+
+/* The game's cursor areas (pokemon_storage_system.c's CURSOR_AREA_*). */
+enum { CTR_STORAGE_AREA_BOX, CTR_STORAGE_AREA_PARTY, CTR_STORAGE_AREA_TITLE, CTR_STORAGE_AREA_BUTTONS };
+/* The PC's options (OPTION_*). */
+enum { CTR_STORAGE_WITHDRAW, CTR_STORAGE_DEPOSIT, CTR_STORAGE_MOVE_MONS, CTR_STORAGE_MOVE_ITEMS };
+
+#define CTR_STORAGE_ENTRIES 7
+
+struct CtrStorageView
+{
+    u8 state;
+    u8 option;              /* CTR_STORAGE_WITHDRAW... */
+    u8 box;                 /* the box on show */
+    u8 cursorArea;          /* CTR_STORAGE_AREA_*, where the cursor is or is on its way to */
+    s8 cursorPos;           /* a slot of the box, of the party (PARTY_SIZE its CANCEL), 0/1 of the buttons */
+    bool8 partyShown;       /* the game's party is up (the cursor can go into it) */
+    bool8 holdingMon;       /* a Pokémon in hand (CtrStorage_DisplayMon is it) */
+    bool8 autoAction;       /* SELECT's auto action is on */
+    u8 multi;               /* selecting or moving several (buttons only) */
+    bool8 message;          /* the message window is up (msg) */
+    u16 heldItem;           /* MOVE ITEMS: the item in hand, ITEM_NONE */
+    /* What the game's display shows, for a change to be noticed. */
+    u16 displaySpecies, displayItem;
+    u32 displayPersonality;
+    u8 displayMarkings;
+    u8 numEntries;
+    s8 entryCursor;         /* MENU, YESNO: the game's cursor */
+    u8 chooseBox;           /* CHOOSE_BOX: the box it is on */
+    u8 markings;            /* MARKINGS: as they are set in it (a bit each) */
+    s8 markCursor;          /* ... its cursor: a marking, OK, CANCEL */
+    u16 infoItem;
+    const u8 *entries[CTR_STORAGE_ENTRIES];
+    u8 msg[CTR_VIEW_TEXT];
+};
+
+/* The taps (CtrStorage_NativeTap), each taken by what waits for input when
+ * it is the first; one for something else is dropped with those after it. */
+enum
+{
+    CTR_STORAGE_TAP_SELECT,   /* a = area, b = position: the cursor goes there */
+    CTR_STORAGE_TAP_OPEN,     /* ... and A is done there (its menu) */
+    CTR_STORAGE_TAP_QUICK,    /* ... and the menu's first entry: pick up, place, shift, withdraw, store, take, give, switch */
+    CTR_STORAGE_TAP_SCROLL,   /* a = 1 the next box, -1 the one before */
+    CTR_STORAGE_TAP_SUMMARY,  /* the summary of the Pokémon at the cursor */
+    CTR_STORAGE_TAP_MODE,     /* the boxes opened again in option a, as the PC's menu opens them */
+    CTR_STORAGE_TAP_CLOSE,    /* CLOSE BOX */
+    CTR_STORAGE_TAP_ENTRY,    /* a menu's or a question's entry a; -1 away from a menu (B; a question takes none) */
+    CTR_STORAGE_TAP_ACK,      /* on with the message */
+    CTR_STORAGE_TAP_BOX,      /* the box chooser: a = -1/1 its arrows, 0 a box chosen (b, or -1 the one shown), 2 CANCEL */
+    CTR_STORAGE_TAP_MARK,     /* the markings menu's row a (a marking, OK, CANCEL); -1 away from it */
+    CTR_STORAGE_TAP_PUT,      /* QUICK with something in hand; with the hand empty by then, SELECT */
+};
+
+bool8 CtrStorage_GetView(struct CtrStorageView *view);
+void CtrStorage_NativeTap(u8 kind, s8 a, s8 b);
+/* Taps not taken yet (or a slot the cursor is still going to). */
+bool8 CtrStorage_NativePending(void);
+/* The Pokémon the game's display is about, whole; FALSE with none. */
+struct Pokemon;
+bool8 CtrStorage_DisplayMon(struct Pokemon *mon);
+/* A box's wallpaper as the game loads it (assets: Port_ResolveAssetPointer). */
+bool8 CtrStorage_Wallpaper(u8 boxId, const u32 **tiles, const u32 **tilemap, const u16 **palettes,
+                           const u16 **waldaColors, const u32 **waldaIcon);
 
 /* ------------------------------------------------------------ menu.c */
 
@@ -751,6 +847,8 @@ void CtrFactory_Act(u8 kind, u8 a);
 /* ------------------------------------------------------------ a list in the field */
 
 #define CTR_FL_ROWS 8
+#define CTR_FL_EXTRA 16
+#define CTR_FL_MARK_MOVING 3
 
 /*
  * The game's own scrolling list (list_menu.c: a script's long choice, the
@@ -768,7 +866,17 @@ struct CtrFieldListView
     u8 first;               /* the rows of the game's window above the first shown: it has more than CTR_FL_ROWS */
     u8 serial;              /* which list this is: a tap is given back with it (CtrFieldList_Pick) */
     u8 text[CTR_FL_ROWS][CTR_FM_TEXT];
+    u8 extra[CTR_FL_ROWS][CTR_FL_EXTRA]; /* what the row says at its right (how many of an item, a level), or nothing */
+    u8 mark[CTR_FL_ROWS];   /* 1: the red ball beside it (a decoration in the secret base), 2: the blue one (in the room),
+                             * CTR_FL_MARK_MOVING: the item being moved to another place */
 };
+
+/* A string printed into a window (menu.c), for the row of a list being printed. */
+void CtrList_NotePrint(const u8 *str);
+/* The field's list the bottom screen has is off the top screen: kept so, and asked. */
+void CtrList_KeepOffTop(void);
+bool8 CtrList_OffTop(void);
+void CtrMenu_KeepWindowOffTop(u8 windowId);
 
 enum { CTR_FL_ROW, CTR_FL_SCROLL, CTR_FL_CANCEL };
 

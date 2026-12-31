@@ -7,7 +7,8 @@
   `picasso` shader assembler.
 - A native host C/C++ compiler for the decomp tools and the host tests
   (on Windows, MSYS2 MinGW64's gcc/g++ on `PATH`).
-- Python 3.11+ with Pillow.
+- Python 3.12+ with Pillow (3.11 solves the terrain differently, see
+  [VOXEL_PRECOMPILE.md](VOXEL_PRECOMPILE.md)). Use the Python and Pillow versions in `upstream.lock` for reproducible release builds. The browser builder retains its separate Pyodide runtime.
 - git.
 
 ## Getting a tree
@@ -101,10 +102,56 @@ signposts, relief) and audits the link. The builder's tests:
 python -m unittest discover -s builder/tests
 ```
 
+## Continuous integration
+
+The fast audit and host tests run for every push and PR. The expensive 3DS
+engine work can be skipped only for a PR changing the explicitly allowlisted
+top-level Markdown files or Markdown under `docs/`; uncertain comparisons
+and all pushes build both independent stereo configurations. The stable
+`build-3ds` check verifies both jobs when required, compares SHA-256 manifests
+for shared spatial outputs, and verifies the uploaded engine artifact.
+The stereo-on job also exercises the incremental disable/prune path.
+
+BuildKit caches the immutable toolchain image. A bounded, configuration-scoped
+ccache is used for direct port C compilation only (not the upstream
+preprocessor pipeline, generated data, linking, or a ROM); no generated
+ROMFS bytes are exported as artifacts. The link ID and stereo-specific ABI
+are deliberately excluded from cross-configuration comparisons. The
+Windows and macOS packaging workflows use synthetic payloads, not game ROMs.
+CI cache statistics are printed so the actual speedup can be measured;
+cold parallel builds may use more runner minutes.
+
+
 ## Voxel work
 
 Modelling buildings, rooms or terrain for the voxel world has its own method
 and checks: [VOXEL_GUIDE.md](VOXEL_GUIDE.md).
+
+## Optional status immunity
+
+OPTIONS > WORLD > MOVES > STATUS IMMUNITY defaults to OFF. When enabled,
+Electric types (including dual types) and Pokémon with Lightning Rod cannot
+receive paralysis from moves, their secondary effects, contact abilities or
+Synchronize. Poison/Steel, Fire, Ice and existing immunity abilities already
+have their original protections. Lightning Rod retains its original move
+redirection behavior; it does not gain an Electric damage immunity or stat boost.
+Existing ailments are not automatically cured. Link battles, Battle Frontier
+battles and recorded replays retain original rules to avoid mismatched settings
+or replay desynchronization. The setting is stored in settings.txt.
+
+After bootstrapping the pinned tree, run the host regression test:
+
+```sh
+python3 3ds_port/tests/status_immunity_test.py --tree build/upstream
+```
+
+For hardware/emulator smoke testing, toggle the option in the field, restart
+to confirm it is saved, and try a direct paralysis move and a damaging move
+that can paralyze against Electric, non-Electric Lightning Rod and neutral
+targets on both sides. Check that damage still occurs with an immune secondary
+effect, dual types work, and OFF reproduces original behavior. Check a Static
+or Synchronize encounter and a link battle with different settings on each
+system.
 
 ## Keeping the upstream patches small
 
