@@ -128,16 +128,16 @@ diff --git a/src/text.c b/src/text.c
 index be57b4f..9beb5d0 100644
 --- a/src/text.c
 +++ b/src/text.c
-@@ -14,6 +14,9 @@
- #include "fonts.h"
+@@ -15,6 +15,9 @@
  #ifdef PORT_BRIDGE
  #include "port_platform.h"
-+#ifdef PLATFORM_3DS
+ #endif
++#if defined(PORT_BRIDGE) && defined(PLATFORM_3DS)
 +#include "3ds_extras.h" // optional settings (OPTIONS pages)
 +#endif
- #endif
  
  static u16 RenderText(struct TextPrinter *);
+ static u32 RenderFont(struct TextPrinter *);
 @@ -350,6 +353,20 @@ void RunTextPrinters(void)
              if (sTextPrinters[i].active)
              {
