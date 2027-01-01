@@ -44,7 +44,7 @@ APP_DESCRIPTION := Dual-screen port for Nintendo 3DS
 APP_AUTHOR := Zallax
 # The release this build is, shown under the title screen (3ds_bottom_ui.c);
 # tools/build_release.py refuses a --version that differs.
-APP_VERSION := 0.6.0
+APP_VERSION := 0.6.2
 # 1: this 3DSX carries its game data in its own RomFS (development builds).
 # The release target always builds an executable without it.
 EMBED_DATA ?= 1
@@ -156,6 +156,11 @@ CPPFLAGS += -DCTR_FRAME_DUMP=1
 ifdef DUMP_SWOOP
 CPPFLAGS += -DCTR_DUMP_SWOOP=1
 endif
+# DUMP_ASKED=1, with FRAME_DUMP=1: a picture only when a test asks for it
+# (3ds_cycle_test.c, TEST_FLAGS=-DCTR_TOUR_TEST=1).
+ifdef DUMP_ASKED
+CPPFLAGS += -DCTR_DUMP_ASKED=1
+endif
 endif
 # A small FPS counter in the top-left corner of the top screen, shown when
 # the bottom screen's options turn it on (off by default).
@@ -211,6 +216,7 @@ GAMECFLAGS += -Wno-error=incompatible-pointer-types -Wno-error=int-conversion -W
 # TEST_FLAGS (3ds_cycle_test.c only, touch it to rebuild):
 #   CTR_BATTLE_TEST=SPECIES_x, CTR_BATTLE_TEST_LEVEL=n, CTR_BATTLE_TEST_TRAINER=TRAINER_x: a battle on demand.
 #   CTR_WEATHER_TEST=frames: the field's weathers in turn, that many field frames each (frame dumps).
+#   CTR_LINK_TEST: a play script of two or more emulators that link (scripts/link_test.py).
 -include local.mk
 include full.mk
 OBJECTS += $(FULL_OBJECTS)
@@ -571,6 +577,11 @@ verify-randomizer: build/randomizer_test$(EXESUFFIX)
 	./build/randomizer_test$(EXESUFFIX)
 
 # Hash guards and edit positions must match the complete patched English tree.
+VERIFY_HOST_CHECKS += verify-locale-pins
+.PHONY: verify-locale-pins
+verify-locale-pins:
+	$(PYTHON) tests/locale_pins_test.py --tree $(ROOT)
+
 VERIFY_HOST_CHECKS += verify-randomizer-locales
 .PHONY: verify-randomizer-locales
 verify-randomizer-locales:
@@ -584,6 +595,19 @@ VERIFY_HOST_CHECKS += verify-npc-names
 .PHONY: verify-npc-names
 verify-npc-names:
 	HOSTCC="$(HOSTCC)" "$(PYTHON)" -B tests/npc_names_test.py --tree "$(ROOT)"
+
+VERIFY_HOST_CHECKS += verify-local-clock verify-script-vars verify-swallow-keys verify-connected-people verify-save-direct
+.PHONY: verify-local-clock verify-script-vars verify-swallow-keys verify-connected-people verify-save-direct
+verify-save-direct:
+	"$(PYTHON)" -B tests/save_direct_test.py --cc "$(HOSTCC)"
+verify-connected-people:
+	"$(PYTHON)" -B tests/connected_people_test.py --tree "$(ROOT)" --cc "$(HOSTCC)"
+verify-swallow-keys:
+	"$(PYTHON)" -B tests/swallow_keys_test.py --cc "$(HOSTCC)"
+verify-local-clock:
+	"$(PYTHON)" -B tests/local_clock_test.py --tree "$(ROOT)" --cc "$(HOSTCC)"
+verify-script-vars:
+	"$(PYTHON)" -B tests/script_vars_test.py --tree "$(ROOT)" --cc "$(HOSTCC)"
 
 VERIFY_HOST_CHECKS += verify-battle-info
 .PHONY: verify-battle-info
@@ -607,6 +631,13 @@ verify-sprite-fixes:
 	HOSTCC="$(HOSTCC)" "$(PYTHON)" -B tests/target_cursor_test.py --tree "$(ROOT)"
 	HOSTCC="$(HOSTCC)" "$(PYTHON)" -B tests/field_sprite_palettes_test.py --tree "$(ROOT)"
 	HOSTCC="$(HOSTCC)" "$(PYTHON)" -B tests/hud_slide_test.py
+	HOSTCC="$(HOSTCC)" "$(PYTHON)" -B tests/field_camera_unbound_test.py --tree "$(ROOT)"
+	"$(PYTHON)" -B tests/rayquaza_transition_test.py --tree "$(ROOT)" --cc "$(HOSTCC)"
+
+VERIFY_HOST_CHECKS += verify-follower-texts
+.PHONY: verify-follower-texts
+verify-follower-texts:
+	HOSTCC="$(HOSTCC)" "$(PYTHON)" -B tests/follower_text_test.py --tree "$(ROOT)"
 
 VERIFY_HOST_CHECKS += verify-pak
 .PHONY: verify-pak

@@ -1,7 +1,23 @@
 # Changelog
 
-## Unreleased
+## 0.6.2 — 2027-01-01
 
+- Voxel: the outdoor world comes ready made in the data pack. The console used
+  to build every piece of land as you came near it; now it reads it from the SD
+  card, so less of the world is seen being made as you walk, ride or fly, above
+  all on an Old 3DS. Interiors, and land that differs from what was
+  prepared, are still built on the console. The data pack must be built again,
+  and is about 17 MB larger.
+- Voxel: smoother in 3D and with SHADOW QUALITY HIGH. The land is recorded once
+  for both eyes and for many frames, the console's graphics chip starts on it
+  sooner, and what is out of the picture is not drawn: fewer late frames on an
+  Old 3DS.
+- Voxel: when the console's graphics chip stops answering, the game resets it
+  and goes on instead of standing still for good.
+- Voxel: Meteor Falls shows its modelled caves. They were announced for 0.6.0,
+  but the published versions left the models out and kept the older relief.
+- Voxel: a square of ground not ready yet is filled with its flat drawing
+  instead of black while walking.
 - STATUS IMMUNITY (OPTIONS > WORLD > MOVES, off by default): Electric types and
   Pokémon with Lightning Rod cannot be paralysed, as in later games. Link
   battles, the Battle Frontier and replays keep the original rule. By
@@ -84,6 +100,80 @@
   feminine and in the plural, moves, items and abilities have more natural
   names, and more of the game's art is translated. By @carlosmozart (pull
   request #365).
+- Voxel: the sea floor you dive to has relief on every underwater map (issue
+  #355). By @luksgrin (pull request #356).
+- Voxel: Sootopolis Gym's walls follow its tiers, with no doubled bands nor
+  holes at the corners (issue #349). By @luksgrin (pull request #350).
+- Voxel: Team Aqua's submarine is modelled and the wall of the Abandoned Ship's
+  Flooded Hold stands up (issue #347). By @luksgrin (pull request #348).
+- Voxel: the Sky Pillar's door opens, its top has its design and its floors'
+  side walls do not flicker (issue #345). By @luksgrin (pull request #346).
+- Voxel: the caves' ladders stand against their rock face instead of bent at
+  its foot (issue #343). By @luksgrin (pull request #344).
+- Voxel: turning the 3D world off or on with the game sped up (3x, 4x or 5x)
+  no longer leaves the switch stuck halfway (issue 358).
+- Voxel: some of the Battle Frontier's buildings no longer go missing, with
+  only the floor and their shadow in their place, after coming out of the
+  Battle Tower. The room their pictures needed was free but was counted a
+  little short; other maps with a lot of buildings could lose some the same way.
+- Voxel: a building, its shadow or a mountain whose own ground was past the
+  edge of the screen could stay missing, with only the floor in its place, when
+  the console's video memory was full: the Battle Frontier's buildings, among
+  others. What stands in view is now found by its real size.
+- Voxel: the highest woods and ledges of Route 119, Mossdeep and the sea round
+  it cast all their shadows.
+- Voxel: surfing under Route 120's bridge, the Pokémon you ride and its ripples
+  pass below the planks instead of over them (issue 245).
+- Voxel: Route 127's sand north of the shore's cliff lies flat, instead of
+  climbing a wall of sand two blocks high (issue 353).
+- Follower Pokémon: their messages are now in the game's language in the
+  Japanese game (HeartGold and SoulSilver's own Japanese text; build the data
+  pack again to get it) and in the Brazilian Portuguese one (translated for
+  the port, inside the game). Both showed them in English. A game in a
+  language without these messages gets none instead of the English ones.
+- Japanese: the IVs, EVs and category labels of the summary, the questions
+  about using an HM or another REPEL, the EXP. Points message of the rest of
+  the team and the local wireless messages of the Union Room are no longer in
+  English. Those of the event legendaries (the EON TICKET letter, the shrine
+  and the marks in METEOR FALLS) show their Japanese text: the build replaced
+  it with "not yet translated".
+- Japanese: with CLASSIC MENUS on, the Pokémon summary is laid out as in the
+  Japanese game. The stat names are no longer covered by their numbers, the
+  EXP. Points rows have their own labels instead of the moves page's, the
+  species name and the ID number are whole, and おや, タイプ, じょうたい and
+  きりかえ replace the English words. The trainer memo writes な between the
+  nature and せいかく, also on the bottom screen.
+- PHYS/SPEC SPLIT with CLASSIC MENUS on: on the summary's contest moves, part
+  of the battle moves' EFFECT window no longer shows behind the Pokémon's
+  name, and the name is no longer cut in half after closing a move's details.
+- Japanese: a text of the game with no Japanese yet reads 「みほんやく」; its
+  brackets came out as シ and ス.
+- Japanese: menu options and other short texts that showed a different text of
+  the game have their own again: the battle modes, the Trainer Hill, Battle
+  Factory and wireless menus, the flutes, fossils and Deep Sea items, the
+  TRICK HOUSE's answers, the BATTLE DOME phone calls, the diploma, the time
+  board and the chat's page names. The TRAINER HILL's four kinds of tag match,
+  which the Japanese game never had, read 「みほんやく」.
+- Japanese: in the bottom screen's summary, the PP of a move's row are whole
+  ("PP 15/15" lost its first P).
+- Spanish: the EXP. Points message of the rest of the team and the screens
+  about a missing or damaged data pack are no longer in English.
+- Japanese: Wallace's question in the Cave of Origin offers the three places
+  again, not the trade menu's labels (issue #339). By @luksgrin (pull request
+  #340).
+- Local wireless: the game no longer crashes on the way into the Trade Center,
+  the Colosseums and the Record Corner. It drew the map one last time with the
+  memory for it already given back. Broken since 0.5.0.
+- Local wireless minigames: Dodrio Berry-Picking no longer crashes as it starts,
+  Berry Crush as it ends, and the Berry Blender as you choose to blend again.
+  Each used the memory of the game before it was there or once it was gone.
+- Local wireless: what the other console sends is checked before it is used, so
+  a damaged message cannot crash the game, and nor can a friend who leaves
+  while the Mystery Gift question about them is on screen.
+- Local wireless in the voxel world: in the link rooms the camera follows your
+  own character on every console, not the first player's.
+- Link battles: on the consoles that joined, the targets of a double battle show
+  the Pokémon really there, and IDLE TAUNTS keeps to the console that leads.
 - Japanese: battle texts put やせいの and あいての in front of the Pokémon's
   name, and the EXP. Points text shows its number again. Money is written
   with 円 after the amount, in windows wide enough for six digits, and the
@@ -92,21 +182,36 @@
   Pokédex entry's description no longer runs over the top of its box, and
   its name, category, height and weight stand where the Japanese game has
   them. A Pokémon only seen shows ???.?m and ???.?kg instead of feet and
-  pounds.
+  pounds. By
+  @matsuyou1001 (pull request #357).
 - Japanese: the battle info box and the bottom screen show Lv, + and % where
   they showed ゃ, ん and サ, and a point in "IDNo." and the game speed.
 - Contests: the game no longer crashes as the appeals end. The contest's last
   frame read its resources just after they were freed (issue #362).
+  By @carlosmozart (pull request #366).
 - Contests: Rollout, Ice Ball, Fury Cutter, Spite, Odor Sleuth and Snatch no
-  longer crash the game: their animations read data only a battle had.
-- The foe's info box no longer disappears for a few frames as it slides in.
+  longer crash the game: their animations read data only a battle had. By
+  @carlosmozart (pull request #366).
+- Battles: the game no longer stands still at "Go! ...!" when the console's or
+  the emulator's sound stops taking frames. The Pokémon's cry never ended, and
+  the battle waited for it; the game now runs the sound itself until the
+  sound's own clock is back (issue #361).
+- HOME Menu shortcut: when `Emerald3DS.3dsx` is a folder or a damaged file on
+  the SD card, the shortcut says so instead of crashing the console as it
+  starts (issue #334). It takes installing the new
+  `Emerald3DS-Forwarder.cia`; the old one keeps working otherwise.
+- OPTIONS: FRAME has a `?` that tells which windows it changes (issue #360).
+- LIVE BAG: TMs and HMs show their move, as in the normal bag ("№07 HAIL"
+  instead of "TM07"), berries their number, and HMs no count.
+- The foe's info box no longer disappears for a few frames as it slides in. This
+  and the next seven are by @carlosmozart (pull request #364).
 - The Pokémon shown when a field move is used, the Poké Balls that roll as a
   battle starts and the field's other effects no longer take another sprite's
   colours when the field has run out of palettes.
 - In a double battle, a foe chosen by a tap no longer disappears at times: the
   blinking of the target ended with a wrong idea of whether it was shown.
 - Teaching a TM or HM from the bottom screen's bag: the question is no longer
-  cut off under the first page of the message (issue 354).
+  cut off under the first page of the message (issue #354).
 - The PC's menu is no longer on both screens after the boxes are closed. The
   same goes for every menu set up on the way back to the field (the PC's item
   storage, the Hall of Fame's, the shop's) and for the POKéBLOCK CASE's.
@@ -126,7 +231,8 @@
   on sideways by its own pattern and below by its last row, at the battle's
   scale. Guillotine, Solar Beam and the impact moves (Focus Punch, Mega
   Punch, Mega Kick, Hyper Fang), whose art has no pattern to carry on, are
-  magnified to fill the screen as Dark moves already were.
+  magnified to fill the screen as Dark moves already were (issue
+  #341). By @luksgrin (pull request #342).
 - PC boxes: without CLASSIC MENUS the boxes use the whole touch screen. The
   box's 6x5 grid in big cells over its wallpaper, the party always beside it,
   big box arrows, and MOVE / ITEMS / SUMMARY / CLOSE at the foot. Tap a
@@ -136,6 +242,46 @@
   box), or tap where to put what is in hand. The game still does every move,
   with its own messages and rules; the buttons work as before. CLASSIC MENUS
   keeps the original screen. By @luksgrin (pull request #352).
+- Building the game from source: Python 3.12 is the oldest supported and the
+  release is made with 3.15.3; the checks of each pull request reuse their
+  toolchain and run in parallel. By @mkrieger95 (pull requests #370, #371 and
+  #372).
+- The abandoned ship no longer crashes the game as the cracked floor of its
+  storage room gives way and drops the player into the flooded hold. Reported
+  on Discord.
+- SYNC CLOCK (OPTIONS) also corrects the game's own clock, the one set in the
+  bedroom at the start: it takes the console's hour, wherever it was, and the
+  berries keep the time they had left. It only undid the accelerated clock
+  before, so a game set two hours ahead stayed so. And the bedroom's clock now
+  starts at the console's time instead of at 10:00. Reported on Discord.
+- A direction held by a drifting Circle Pad, or a stuck button, as the bottom
+  screen's focus is left no longer keeps every other button from the game until
+  it is let go, which could leave a battle waiting at its first message.
+  Reported on Discord.
+- The credits fill the top screen. Black stripes and a dark box no longer cover
+  the sky over the sea, the last name of a full page is not repeated below it,
+  the Pokémon's meadow has no streaks above it, and the riders wait past the
+  screen's edge instead of in sight. Reported on Discord.
+- Secret bases: putting the decorations away as you move out no longer writes
+  over an unrelated spot of the game's memory.
+- Beating the Champion: if the game cannot save in the Hall of Fame, it now
+  tries again after the credits, so the victory is not lost over a passing
+  failure of the card. Saving, there and anywhere else, no longer needs free
+  memory, which could run out on an Old 3DS after a long time in the 3D world
+  and made every save fail. If it still fails, the "Game play cannot be
+  continued" screen shows a code that starts with SD: a photo of it tells us
+  why. Reported on Discord (empty Hall of Fame, failed save, back before the
+  Champion).
+- Bottom screen: the Pokédex's picture no longer stays on the top screen when
+  another section is opened (the party, the bag...) with the console short of
+  memory. What was there before comes back, also after the PC boxes' card.
+- Link battles: a rare freeze at the start, when the sound changed its clock
+  just as the game was waiting for it, can no longer happen.
+- Rayquaza's battle intro in the 2D overworld no longer fills the map with
+  stray pieces of the picture (issue #374). By @mkrieger95 (pull request #375).
+
+## 0.6.1 — 2026-12-19
+
 - Luma3DS's Rosalina menu no longer freezes a New 3DS when it closes: the
   voxel world's builder runs on the console's third core. On an Old 3DS it
   stays on the system core, where it keeps up with the bike, and closing

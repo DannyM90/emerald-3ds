@@ -126,15 +126,13 @@ VIDEO_PIECE void FrameEntry(PresentFrame *f)
     f->down = f->bottom || (f->wanted && f->native && (CtrDexTop_Active() || CtrTopPanel_Active()));
     bool dexUp = f->down && (CtrDexTop_Active() || (f->wanted && f->native && CtrTopPanel_Active()));
     sBottomInUse = f->bottom;
-    if (dexUp)
+    if (dexUp && !sHeldTop.foreign)
     {
-        if (sHoldTop && !sHeldTop.dexShown && !sHeldTop.kept) HeldTopKeep();
-        sHeldTop.dexShown = true;
+        HeldTopKeep();
+        sHeldTop.foreign = true;
     }
-    else if (sHeldTop.kept && !sHoldTop)
-        HeldTopForget();
-    else if (!sHeldTop.kept)
-        sHeldTop.dexShown = false;
+    else if (!dexUp && f->down && HeldTopOwed())
+        HeldTopRestore();
 }
 
 /* A top screen that stays as it is, held or waiting for the bottom one: the
@@ -155,9 +153,10 @@ VIDEO_PIECE bool PresentHeld(const PresentFrame *f)
         sReport.kind = CTR_PRESENT_HELD;
         sPerfBoundary = true;
         sShownCrossed = true;
-        bool putBack = sHeldTop.kept && sHoldTop;
+        bool putBack = HeldTopOwed();
+        if (putBack) HeldTopRestore();
         if (sHeldFrames < LOOK_DOWN_AFTER) ++sHeldFrames;
-        /* The Pokédex gone with the top still held: its frame back, once,
+        /* A picture of the bottom screen's gone: the frame before it back, once,
          * darkened if it was not yet; or darkened once the hold has lasted.
          * The frame stays in the top's buffer, so it is drawn over once. */
         bool darken = !sTopDark && LookDownShown();
@@ -369,6 +368,9 @@ VIDEO_PIECE void FrameBegun(PresentFrame *f)
 }
 
 /* A dump build's pictures of the last frame. Nothing in any other build. */
+#ifdef CTR_DUMP_ASKED
+unsigned gCtrDumpAsked; /* the picture asked for (3ds_cycle_test.c, CTR_TOUR_TEST), 0 none */
+#endif
 VIDEO_PIECE void FrameDump(void)
 {
 #ifdef CTR_FRAME_DUMP
@@ -418,6 +420,11 @@ VIDEO_PIECE void FrameDump(void)
     bool due = game != lastGame && game % CTR_DUMP_GAME_FRAMES == 0;
     lastGame = game;
     if (due && dumped++ < 60)
+#elif defined(CTR_DUMP_ASKED)
+    /* The next picture, whenever a test asks for one by its number. */
+    unsigned asked = gCtrDumpAsked;
+    gCtrDumpAsked = 0;
+    if (asked != 0)
 #else
     if (sStats.frames >= 150 && (sStats.frames - 150) % 150 == 0 && sStats.frames <= 6000)
 #endif
@@ -433,6 +440,8 @@ VIDEO_PIECE void FrameDump(void)
             frame -= battleStart;
 #elif defined(CTR_DUMP_SWOOP) || defined(CTR_DUMP_GAME_FRAMES)
             frame = (uint32_t)CtrPlatform_FrameCount();
+#elif defined(CTR_DUMP_ASKED)
+            frame = asked;
 #endif
             fwrite(&frame, 4, 1, dump);
             fwrite(sTop->frameBuf.colorBuf, 4, 240 * 400, dump);
@@ -841,7 +850,7 @@ VIDEO_PIECE void FrameDraw(const PresentFrame *f)
         if (f->bottom) RenderEye(sBottom, f->clear, 0.0f);
         if (f->dexTop) RenderDexTop(f->stereo, f->slider);
         else if (f->panelTop) RenderTopPanel(false);
-        else if (sHeldTop.kept && sHoldTop) HeldTopPutBack();
+        else if (HeldTopOwed()) HeldTopPutBack();
         /* Drawn afresh: darkened again below if it is to be. */
         if (f->dexTop || f->panelTop) sTopDark = false;
     }
@@ -991,8 +1000,7 @@ VIDEO_PIECE void FrameOverlays(const PresentFrame *f)
             else
             {
                 held = 0;
-                while (steps-- != 0 && VoxelSwoop_Active(&sSwoop))
-                    VoxelSwoop_Step(&sSwoop);
+                VoxelSwoop_Advance(&sSwoop, steps);
             }
         }
     }
@@ -1007,7 +1015,11 @@ VIDEO_PIECE void FrameOverlays(const PresentFrame *f)
     /* The top drawn afresh, or kept as it was (down): darkened on it once.
      * Not over the Frontier Pass drawn natively on the top screen: there the
      * top is the screen in use, not the one the player looks away from. */
-    if (!f->down) sTopDark = false;
+    if (!f->down)
+    {
+        sTopDark = false;
+        HeldTopForget();
+    }
     if (sLookDown && !sTopDark && !CtrPassTop_Active())
     {
         sSceneOn = NULL;

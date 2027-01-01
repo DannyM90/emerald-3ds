@@ -268,6 +268,40 @@ static void SnapshotPartyFull(ViewState *s)
     }
 }
 
+/* A row's name as the Bag's own list has it (GetItemNameFromPocket, then
+ * CtrBag_RowName): a TM or a berry with its number, a TM or an HM with its
+ * move. Spelt here, not by those: they go through gStringVar1 and 2, which
+ * the field's scripts may be using while this list is up. */
+static void LiveBagRowName(u8 *dst, u8 pocket, u16 item)
+{
+    const u8 *name = GetItemName(item);
+    int n = 0;
+
+    if (pocket == TMHM_POCKET || pocket == BERRIES_POCKET)
+    {
+        u16 number = item - (pocket == BERRIES_POCKET ? FIRST_BERRY_INDEX : ITEM_TM01) + 1;
+
+        if (pocket == TMHM_POCKET)
+            name = gMoveNames[ItemIdToBattleMoveId(item)];
+        if (pocket == TMHM_POCKET && item >= ITEM_HM01)
+        {
+            const char *mark = CTR_TEXT("HM", "MO", "CS", "MN", "MO", "VM", "HM");
+
+            number = item - ITEM_HM01 + 1;
+            dst[n++] = CHAR_A + (mark[0] - 'A');
+            dst[n++] = CHAR_A + (mark[1] - 'A');
+        }
+        else
+        {
+            dst[n++] = CHAR_EXTRA_SYMBOL;
+            dst[n++] = CHAR_NO;
+        }
+        n = ConvertIntToDecimalStringN(dst + n, number, STR_CONV_MODE_LEADING_ZEROS, 2) - dst;
+        dst[n++] = CHAR_SPACE;
+    }
+    CopyText(dst + n, CTR_BAG_NAME - n, name);
+}
+
 /* Populate the approved v4.2 Bag renderer without running the game's Bag
  * menu task. The game encrypts item quantities in save data: always use
  * BagGetQuantityByPocketPosition, not ItemSlot.quantity directly. */
@@ -316,11 +350,12 @@ static void SnapshotLiveBag(ViewState *s)
 
         v->items[i] = item;
         v->counts[i] = BagGetQuantityByPocketPosition(pocket + 1, index);
-        if (pocket != KEYITEMS_POCKET)
+        /* As the Bag's list: an HM has no count. */
+        if (pocket == BERRIES_POCKET || (pocket != KEYITEMS_POCKET && GetItemImportance(item) == FALSE))
             v->flags[i] = CTR_BAG_ROW_COUNT;
         else if (CtrRegistered_Has(item))
             v->flags[i] = CTR_BAG_ROW_REGISTERED;
-        CopyText(v->names[i], sizeof(v->names[i]), GetItemName(item));
+        LiveBagRowName(v->names[i], pocket, item);
     }
     if (total)
     {
@@ -588,6 +623,28 @@ static void SnapshotPartyBalls(ViewState *s)
         s->partyBalls[n++] = PARTY_BALL_EMPTY;
 }
 
+/* A link battle's gBattleMons are the leader's alone; the others have the
+ * battlers in the two parties, which the leader keeps up to date. */
+static const struct BattlePokemon *TargetMon(u8 b)
+{
+    static struct BattlePokemon mon;
+    struct Pokemon *from;
+
+    if (!(gBattleTypeFlags & BATTLE_TYPE_LINK) || (gBattleTypeFlags & BATTLE_TYPE_IS_MASTER))
+        return &gBattleMons[b];
+    memset(&mon, 0, sizeof(mon));
+    if (b >= gBattlersCount || gBattlerPartyIndexes[b] >= PARTY_SIZE)
+        return &mon;
+    from = &(GetBattlerSide(b) == B_SIDE_PLAYER ? gPlayerParty : gEnemyParty)[gBattlerPartyIndexes[b]];
+    mon.species = GetMonData(from, MON_DATA_SPECIES);
+    mon.personality = GetMonData(from, MON_DATA_PERSONALITY);
+    mon.hp = GetMonData(from, MON_DATA_HP);
+    mon.maxHP = GetMonData(from, MON_DATA_MAX_HP);
+    mon.level = GetMonData(from, MON_DATA_LEVEL);
+    GetMonData(from, MON_DATA_NICKNAME, mon.nickname);
+    return &mon;
+}
+
 /* The battlers the target plates show. */
 static void SnapshotTargets(ViewState *s, u8 user)
 {
@@ -595,7 +652,7 @@ static void SnapshotTargets(ViewState *s, u8 user)
     {
         TargetView *t = &s->targets[i];
         u8 b = GetBattlerAtPosition(sTargetPlatePos[i]);
-        const struct BattlePokemon *mon = &gBattleMons[b];
+        const struct BattlePokemon *mon = TargetMon(b);
 
         if (b >= gBattlersCount || (gAbsentBattlerFlags & (1u << b)) || mon->species == SPECIES_NONE)
             continue;

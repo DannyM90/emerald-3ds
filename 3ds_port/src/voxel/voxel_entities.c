@@ -527,8 +527,8 @@ static float CreatureDeck(float worldX, float worldZ)
         return 0.0f;
     elevation = MapGridGetElevationAt((int)floorf(worldX + 0.5f) - home->originX + MAP_OFFSET,
                                       (int)floorf(worldZ + 0.5f) - home->originY + MAP_OFFSET);
-    if ((elevation == 0 || elevation == 15) && gPlayerAvatar.objectEventId < OBJECT_EVENTS_COUNT)
-        elevation = gObjectEvents[gPlayerAvatar.objectEventId].previousElevation;
+    if ((elevation == 0 || elevation == 15) && VoxelWorld_PlayerObject() < OBJECT_EVENTS_COUNT)
+        elevation = gObjectEvents[VoxelWorld_PlayerObject()].previousElevation;
     return DeckAt(elevation, worldX, worldZ);
 }
 
@@ -549,7 +549,7 @@ static float DeckShift(float deck)
 
 float VoxelEntities_PlayerDeck(void)
 {
-    const struct ObjectEvent *obj = &gObjectEvents[gPlayerAvatar.objectEventId];
+    const struct ObjectEvent *obj = &gObjectEvents[VoxelWorld_PlayerObject()];
     float x = 0.0f, z = 0.0f;
 
     if (!obj->active || obj->spriteId >= MAX_SPRITES)
@@ -565,7 +565,7 @@ float VoxelEntities_PlayerDeck(void)
 
 float VoxelEntities_PlayerGround(void)
 {
-    const struct ObjectEvent *obj = &gObjectEvents[gPlayerAvatar.objectEventId];
+    const struct ObjectEvent *obj = &gObjectEvents[VoxelWorld_PlayerObject()];
     float x = 0.0f, z = 0.0f;
 
     if (!obj->active || obj->spriteId >= MAX_SPRITES)
@@ -586,7 +586,7 @@ float VoxelEntities_PlayerGround(void)
 
 void VoxelEntities_GetPlayerWorldPos(float *worldX, float *worldZ)
 {
-    const struct ObjectEvent *obj = &gObjectEvents[gPlayerAvatar.objectEventId];
+    const struct ObjectEvent *obj = &gObjectEvents[VoxelWorld_PlayerObject()];
     float x = 0.0f, z = 0.0f;
 
     if (!obj->active || obj->spriteId >= MAX_SPRITES)
@@ -1947,12 +1947,13 @@ static void EmitBillboard(VoxelBuilder *builder, const VoxelSpriteSlot *slot, un
 /*
  * A mark on the ground (a ripple, footprints, tyre tracks) lies on it: a
  * card standing up would be a wall of footprints. The top of the picture is
- * north, as on the GBA screen.
+ * north, as on the GBA screen. `deck`: the bridge's deck at the point, or how
+ * far under one the ground of whoever leaves the mark is (DeckAt).
  */
 #define VOXEL_DECAL_LIFT 0.025f   /* over the ground, under cast shadows (0.03) */
 
 static void EmitDecal(VoxelBuilder *builder, const VoxelSpriteSlot *slot, unsigned index,
-                      float cx, float cz, float lift, float shade)
+                      float cx, float cz, float lift, float deck, float shade)
 {
     unsigned baseX = SlotX(slot, index), baseY = SlotY(slot, index);
     SlotEdges edge = SlotEdgesOf(slot, slot->height);
@@ -1962,8 +1963,8 @@ static void EmitDecal(VoxelBuilder *builder, const VoxelSpriteSlot *slot, unsign
     float v1 = 1.0f - (baseY + slot->height - edge.bottom) / (float)VOXEL_SPRITE_ATLAS_H;
     float halfW = slot->width / VOXEL_PIXELS_PER_TILE * 0.5f;
     float halfH = slot->height / VOXEL_PIXELS_PER_TILE * 0.5f;
-    float y = VoxelRelief_LiftAt(cx, cz) + VOXEL_DECAL_LIFT + lift;
-    float z = cz + VoxelRelief_ShiftAt(cx, cz);
+    float y = VoxelRelief_LiftAt(cx, cz) + VOXEL_DECAL_LIFT + lift + deck;
+    float z = cz + VoxelRelief_ShiftAt(cx, cz) + DeckShift(deck);
 
     VoxelBuilder_Quad(builder,
         &(VoxelVertex){cx - halfW, y, z + halfH, u0, v1, shade},
@@ -2032,7 +2033,7 @@ static void EmitTurnedDecal(VoxelBuilder *builder, const VoxelSpriteSlot *slot, 
 
     if (det == 0)
     {
-        EmitDecal(builder, slot, index, cx, cz, 0.0f, shade);
+        EmitDecal(builder, slot, index, cx, cz, 0.0f, 0.0f, shade);
         return;
     }
 
@@ -2503,7 +2504,7 @@ static void EmitCastShadow(VoxelBuilder *shadows, const VoxelSpriteSlot *slot, u
  * which is what sets it on the water.
  */
 static void EmitDecalShadow(VoxelBuilder *shadows, const VoxelSpriteSlot *slot, unsigned index,
-                            float cx, float cz, float height, float light)
+                            float cx, float cz, float height, float deck, float light)
 {
     if (gVoxelSun.strength == 0.0f)
         return;
@@ -2516,12 +2517,12 @@ static void EmitDecalShadow(VoxelBuilder *shadows, const VoxelSpriteSlot *slot, 
     float halfW = slot->width / VOXEL_PIXELS_PER_TILE * 0.5f;
     float halfH = slot->height / VOXEL_PIXELS_PER_TILE * 0.5f;
     float x = cx + VOXEL_SUN_DX * height, z0 = cz + VOXEL_SUN_DZ * height;
-    float y = VoxelRelief_LiftAt(x, z0) + VOXEL_CAST_SHADOW_LIFT;
-    float z = z0 + VoxelRelief_ShiftAt(x, z0);
+    float y = VoxelRelief_LiftAt(x, z0) + VOXEL_CAST_SHADOW_LIFT + deck;
+    float z = z0 + VoxelRelief_ShiftAt(x, z0) + DeckShift(deck);
     float strength, tip;
 
     /* (one end: where it falls, the quad round it) */
-    CastShadowEnds(index, x, z0, x, z0, 0.0f, light, &strength, &tip);
+    CastShadowEnds(index, x, z0, x, z0, deck, light, &strength, &tip);
     (void)tip;
 
     if (strength <= 0.0f)
@@ -3303,8 +3304,8 @@ void VoxelEntities_Emit(VoxelBuilder *builder, const VoxelCamera *camera,
 
         /* Where it will be drawn, near enough to tell whether the camera
          * can see it (the placement below). */
-        reference = gPlayerAvatar.objectEventId < OBJECT_EVENTS_COUNT
-                  ? &objects[gPlayerAvatar.objectEventId] : NULL;
+        reference = VoxelWorld_PlayerObject() < OBJECT_EVENTS_COUNT
+                  ? &objects[VoxelWorld_PlayerObject()] : NULL;
         if (effect->tile)
         {
             float cx = (float)(sprite->data[1] - MAP_OFFSET) + 0.5f;
@@ -3449,7 +3450,7 @@ void VoxelEntities_Emit(VoxelBuilder *builder, const VoxelCamera *camera,
         EmitBillboard(builder, &sSlots[i], i, card->worldX + 0.5f, card->worldZ + 0.5f,
                       0.0f, 0.0f, rise, card->deck, rightX, rightZ, stretch, card->shade * dusk, 1.0f,
                       &card->keystone);
-        if (i == gPlayerAvatar.objectEventId && builder->count == first + 6)
+        if (i == VoxelWorld_PlayerObject() && builder->count == first + 6)
             sPlayerVertexFirst = (int)first;
     }
 
@@ -3512,8 +3513,8 @@ void VoxelEntities_Emit(VoxelBuilder *builder, const VoxelCamera *camera,
         {
             /* Placed from the player as a decal is: its picture's bottom
              * edge 8 px under the middle of the player's tile. */
-            reference = gPlayerAvatar.objectEventId < OBJECT_EVENTS_COUNT
-                      ? &objects[gPlayerAvatar.objectEventId] : NULL;
+            reference = VoxelWorld_PlayerObject() < OBJECT_EVENTS_COUNT
+                      ? &objects[VoxelWorld_PlayerObject()] : NULL;
             if (reflections != NULL && reference != NULL && reference->drawn)
                 EmitClouds(reflections, &sSlots[effect->slot], effect->slot, camera,
                            reference->worldX + 0.5f
@@ -3532,9 +3533,9 @@ void VoxelEntities_Emit(VoxelBuilder *builder, const VoxelCamera *camera,
             float cz = (float)(sprite->data[2] - MAP_OFFSET) + 0.5f;
             float shade = 1.0f;
 
-            if (gPlayerAvatar.objectEventId < OBJECT_EVENTS_COUNT
-             && objects[gPlayerAvatar.objectEventId].drawn)
-                shade = objects[gPlayerAvatar.objectEventId].shade;
+            if (VoxelWorld_PlayerObject() < OBJECT_EVENTS_COUNT
+             && objects[VoxelWorld_PlayerObject()].drawn)
+                shade = objects[VoxelWorld_PlayerObject()].shade;
 
             if (VoxelWorld_InstanceCount() > 0)
             {
@@ -3547,9 +3548,9 @@ void VoxelEntities_Emit(VoxelBuilder *builder, const VoxelCamera *camera,
             {
 #if CTR_VOXEL_LIGHTING
                 if (shadows != NULL)
-                    EmitDecalShadow(shadows, &sSlots[effect->slot], effect->slot, cx, cz, 0.0f, shade);
+                    EmitDecalShadow(shadows, &sSlots[effect->slot], effect->slot, cx, cz, 0.0f, 0.0f, shade);
 #else
-                EmitDecal(builder, &sSlots[effect->slot], effect->slot, cx, cz, 0.0f, shade);
+                EmitDecal(builder, &sSlots[effect->slot], effect->slot, cx, cz, 0.0f, 0.0f, shade);
 #endif
                 continue;
             }
@@ -3557,7 +3558,7 @@ void VoxelEntities_Emit(VoxelBuilder *builder, const VoxelCamera *camera,
              && VoxelMesh_TuftAt((int)floorf(cx), (int)floorf(cz)))
                 EmitTuftDecal(builder, &sSlots[effect->slot], effect->slot, cx, cz, shade);
             else
-                EmitDecal(builder, &sSlots[effect->slot], effect->slot, cx, cz, 0.0f, shade);
+                EmitDecal(builder, &sSlots[effect->slot], effect->slot, cx, cz, 0.0f, 0.0f, shade);
             continue;
         }
         if (effect->owner >= 0)
@@ -3577,8 +3578,8 @@ void VoxelEntities_Emit(VoxelBuilder *builder, const VoxelCamera *camera,
         }
         /* On its own: placed from the player, whose feet are on the centre of
          * its tile and whose picture ends at the tile's bottom edge. */
-        reference = gPlayerAvatar.objectEventId < OBJECT_EVENTS_COUNT
-                  ? &objects[gPlayerAvatar.objectEventId] : NULL;
+        reference = VoxelWorld_PlayerObject() < OBJECT_EVENTS_COUNT
+                  ? &objects[VoxelWorld_PlayerObject()] : NULL;
         if (reference == NULL || !reference->drawn)
             continue;
         {
@@ -3599,6 +3600,11 @@ void VoxelEntities_Emit(VoxelBuilder *builder, const VoxelCamera *camera,
                                     reference->shade);
                     continue;
                 }
+                /* What the player leaves or rides is on the ground they are on,
+                 * under a bridge or up on it: the surf mon was laid on the
+                 * deck its rider was passing under. */
+                float deck = 0.0f;
+
                 if (effect->surf)
                 {
                     /* Up and down with the GBA's bob, its rider with it. */
@@ -3611,13 +3617,14 @@ void VoxelEntities_Emit(VoxelBuilder *builder, const VoxelCamera *camera,
                      * at the tile's bottom edge - and the rider sat on its
                      * back rim instead. */
                     cz -= 8.0f / VOXEL_PIXELS_PER_TILE;
+                    deck = DeckAt(gObjectEvents[gPlayerAvatar.objectEventId].currentElevation, cx - 0.5f, cz - 0.5f);
 
-                    EmitDecal(builder, &sSlots[effect->slot], effect->slot, cx, cz, lift,
+                    EmitDecal(builder, &sSlots[effect->slot], effect->slot, cx, cz, lift, deck,
                               reference->shade);
 #if CTR_VOXEL_LIGHTING
                     if (shadows != NULL && reference->outdoor)
                         EmitDecalShadow(shadows, &sSlots[effect->slot], effect->slot, cx, cz,
-                                        lift + VOXEL_SURF_BODY, reference->shade);
+                                        lift + VOXEL_SURF_BODY, deck, reference->shade);
 #endif
                     continue;
                 }
@@ -3627,7 +3634,9 @@ void VoxelEntities_Emit(VoxelBuilder *builder, const VoxelCamera *camera,
                  * them, as the surf mon is moved. */
                 if (sprite->template == gFieldEffectObjectTemplatePointers[FLDEFFOBJ_RIPPLE])
                     cz -= 8.0f / VOXEL_PIXELS_PER_TILE;
-                EmitDecal(builder, &sSlots[effect->slot], effect->slot, cx, cz, 0.0f, reference->shade);
+                if (!effect->cloud)
+                    deck = DeckAt(gObjectEvents[gPlayerAvatar.objectEventId].currentElevation, cx - 0.5f, cz - 0.5f);
+                EmitDecal(builder, &sSlots[effect->slot], effect->slot, cx, cz, 0.0f, deck, reference->shade);
                 continue;
             }
             cz = reference->worldZ + 0.5f + (base - reference->base) / VOXEL_PIXELS_PER_TILE;

@@ -44,6 +44,12 @@
 #include "palette.h"
 #include "constants/field_weather.h"
 #include "constants/weather.h"
+#else
+/* field_camera.h only declares these on the console, and a host compiler
+ * from GCC 14 on takes no call without a declaration. The host tools answer
+ * them themselves (bake/voxel_bake_game.c). */
+u32 GetMapClosedEdges(void);
+void GetScriptCameraPanning(s16 *horizontal, s16 *vertical);
 #endif
 
 extern const struct Tileset gTileset_General;
@@ -1116,9 +1122,16 @@ void VoxelWorld_GetMapDimensions(int *width, int *height)
     }
 }
 
+unsigned VoxelWorld_PlayerObject(void)
+{
+    if (gLocalLinkPlayerId < ARRAY_COUNT(gLinkPlayerObjectEvents) && gLinkPlayerObjectEvents[gLocalLinkPlayerId].active)
+        return gLinkPlayerObjectEvents[gLocalLinkPlayerId].objEventId;
+    return gPlayerAvatar.objectEventId;
+}
+
 void VoxelWorld_GetPlayerWorldCoords(float *worldX, float *worldZ)
 {
-    const struct ObjectEvent *player = &gObjectEvents[gPlayerAvatar.objectEventId];
+    const struct ObjectEvent *player = &gObjectEvents[VoxelWorld_PlayerObject()];
     float x = (float)(player->currentCoords.x - MAP_OFFSET);
     float z = (float)(player->currentCoords.y - MAP_OFFSET);
 
