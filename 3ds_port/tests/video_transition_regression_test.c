@@ -77,6 +77,10 @@ static bool CtrTopPanel_Active(void) { return false; }
 static void RenderTopPanel(bool stereo) { (void)stereo; }
 static void CtrTopPanel_Idle(void) {}
 static void CtrTopPanel_Tick(void) {}
+/* Danny Edition: the HD pass on the top screen (present.inc) */
+static bool CtrPassTop_Active(void) { return false; }
+static void CtrPassTop_Idle(void) {}
+static void RenderPassTop(bool stereo) { (void)stereo; }
 static void HeldTopForget(void) {}
 static void DrawLookDown(void *p) { (void)p; }
 static int CtrPlatform_BattleSpeedBadge(void) { return 0; }

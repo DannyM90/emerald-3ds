@@ -83,7 +83,6 @@ static const OptRowDef sRowsCamera[] = {
     GAME_ROW(OPT_VOXEL_PITCH, CTR_TEXT("3D ANGLE", "ÁNGULO 3D", "ANGLE 3D", "ANGOLO 3D", "ÂNGULO 3D", "3D-WINKEL", "3D アングル")),
     GAME_ROW(OPT_VOXEL_ZOOM, CTR_TEXT("3D ZOOM", "ZOOM 3D", "ZOOM 3D", "ZOOM 3D", "ZOOM 3D", "3D-ZOOM", "3D ズーム")),
     GAME_ROW(OPT_VOXEL_BLUR, CTR_TEXT("3D BLUR", "DESENFOQUE 3D", "FLOU 3D", "SFOC. 3D", "DESFOQUE 3D", "3D-UNSCHÄRFE", "3D ぼかし")),
-    EXTRA_ROW("look_down"),
 };
 static const OptRowDef sRowsPicture[] = {
     EXTRA_ROW("voxel_stereo"),
@@ -250,6 +249,8 @@ static const OptRowDef sRowsTools[] = {
     EXTRA_ROW("time_of_day"),
     /* Danny Edition: MENUS is full since 0.6.2 */
     EXTRA_ROW("live_pokenav"),
+    /* out of CAMERA, whose rows are the 3D view's alone (0.7.0) */
+    EXTRA_ROW("look_down"),
 };
 static const OptGroupDef sGroupsExtras[] = {
     GROUP(CTR_TEXT("TOOLS", "HERRAMIENTAS", "OUTILS", "STRUMENTI", "FERRAMENTAS", "HELFER", "TOOLS"), sRowsTools),
