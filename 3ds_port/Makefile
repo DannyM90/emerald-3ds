@@ -44,7 +44,7 @@ APP_DESCRIPTION := Dual-screen port for Nintendo 3DS
 APP_AUTHOR := Zallax
 # The release this build is, shown under the title screen (3ds_bottom_ui.c);
 # tools/build_release.py refuses a --version that differs.
-APP_VERSION := 0.6.2
+APP_VERSION := 0.7.0
 # 1: this 3DSX carries its game data in its own RomFS (development builds).
 # The release target always builds an executable without it.
 EMBED_DATA ?= 1
@@ -79,6 +79,8 @@ SOURCES += src/3ds_nuzlocke_core.c src/3ds_nuzlocke_store.c
 SOURCES += src/3ds_encounters.c
 # The part of the overworld on screen, for the map objects.
 SOURCES += src/3ds_field_view.c
+# The 2D field at twice its size (include/3ds_field_zoom.h).
+SOURCES += src/3ds_field_zoom.c
 # The credited #68 battle compositor (OPTIONS > 3D > POKéMON, off until the
 # player turns it on), with the author's depth packs in assets/stereo.
 # STEREO_BATTLE=0 leaves out its modules, hooks and packs entirely.
@@ -507,9 +509,15 @@ verify-storage-native:
 verify-field-view: build/field_view_test$(EXESUFFIX)
 	./build/field_view_test$(EXESUFFIX)
 
-build/field_view_test$(EXESUFFIX): tests/field_view_test.c src/3ds_field_view.c include/3ds_field_view.h
+build/field_view_test$(EXESUFFIX): tests/field_view_test.c src/3ds_field_view.c include/3ds_field_view.h include/3ds_close_view.h
 	@mkdir -p build
 	$(HOSTCC) -std=c99 -O2 -Wall -Wextra -Werror -DCTR_FIELD_VIEW_HOST -Iinclude tests/field_view_test.c src/3ds_field_view.c -lm -o $@
+
+# The areas that want a close view (include/3ds_close_view.h).
+VERIFY_HOST_CHECKS += verify-close-view
+.PHONY: verify-close-view
+verify-close-view: $(ROOT)/include/constants/map_groups.h
+	"$(PYTHON)" -B tests/close_view_test.py --cc "$(HOSTCC)" --tree $(ROOT)
 
 .PHONY: verify-encounters
 verify-encounters: build/encounters_test.exe
@@ -630,6 +638,7 @@ VERIFY_HOST_CHECKS += verify-sprite-fixes
 verify-sprite-fixes:
 	HOSTCC="$(HOSTCC)" "$(PYTHON)" -B tests/target_cursor_test.py --tree "$(ROOT)"
 	HOSTCC="$(HOSTCC)" "$(PYTHON)" -B tests/field_sprite_palettes_test.py --tree "$(ROOT)"
+	"$(PYTHON)" -B tests/special_object_palettes_test.py --tree "$(ROOT)" --cc "$(HOSTCC)"
 	HOSTCC="$(HOSTCC)" "$(PYTHON)" -B tests/hud_slide_test.py
 	HOSTCC="$(HOSTCC)" "$(PYTHON)" -B tests/field_camera_unbound_test.py --tree "$(ROOT)"
 	"$(PYTHON)" -B tests/rayquaza_transition_test.py --tree "$(ROOT)" --cc "$(HOSTCC)"
@@ -659,6 +668,7 @@ verify-pak-bounds: build/pak_test.exe
 verify-bottom-live:
 	HOSTCC="$(HOSTCC)" "$(PYTHON)" -B tests/bottom_live_bag_test.py
 	HOSTCC="$(HOSTCC)" "$(PYTHON)" -B tests/bottom_live_party_test.py
+	HOSTCC="$(HOSTCC)" "$(PYTHON)" -B tests/bottom_shop_test.py
 
 verify-stereo-tools:
 	"$(PYTHON)" -B tests/stereo_anatomy_test.py

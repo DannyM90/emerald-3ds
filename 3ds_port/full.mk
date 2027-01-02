@@ -77,6 +77,8 @@ BACKEND_SRCS += src/3ds_bottom_ui.c
 BACKEND_SRCS += src/3ds_dex_top_game.c
 # The battle's info boxes at the screen's resolution (3ds_battle_hud.h).
 BACKEND_SRCS += src/3ds_battle_hud.c
+# What the field's message box shows, for the larger one (3ds_textbox.h).
+BACKEND_SRCS += src/3ds_textbox.c
 build/bridge/3ds_bottom_ui.o: FULLCFLAGS += -DCTR_APP_VERSION='"$(APP_VERSION)"'
 # The follower's messages in the Portuguese build (include/3ds_follower_text.h).
 BACKEND_SRCS += src/3ds_follower_ptbr.c
@@ -114,6 +116,8 @@ SOUND_WRAPPED := m4aSoundVSync m4aSoundMain m4aSoundInit m4aSoundMode m4aSoundVS
 	SetPokemonCryTone IsPokemonCryPlaying ClearPokemonCrySongs
 # The field map's changes, announced to the voxel world (src/3ds_map_events.c).
 BACKEND_SRCS += src/3ds_map_events.c
+# The areas that want a close view, in voxel and in 2D (include/3ds_close_view.h).
+BACKEND_SRCS += src/3ds_close_view.c
 # Who is talking, on a tag over the field's message box (src/3ds_npc_names.c).
 BACKEND_SRCS += src/3ds_npc_names.c
 # Who found an item with Pickup, on the same tag (src/3ds_pickup_notice.c).
@@ -180,6 +184,9 @@ ROMFS_SHADER_OUTS += romfs/bottom/menu.bin
 ROMFS_SHADER_OUTS += romfs/bottom/menu_top.bin
 # The battle's info boxes and text box: the port's own art (scripts/gen_battle_hud.py).
 ROMFS_SHADER_OUTS += romfs/battle/hud.bin
+# The field's larger message box and its letters (scripts/gen_textbox_art.py;
+# assets/textbox, Noto Sans Mono CJK under the SIL Open Font License).
+ROMFS_SHADER_OUTS += romfs/textbox/box.bin
 # The original #68 depth-plane packs, bundled with the author's permission
 # (assets/stereo/README.md). They hold plane numbers only, no sprite art: the
 # picture is decoded from the player's ROM. An empty path stages a valid empty
@@ -464,6 +471,15 @@ build/voxel/%.o: src/voxel/%.c Makefile full.mk
 	@mkdir -p $(dir $@)
 	"$(CC)" $(FULLFLAGS) $(FULLCFLAGS) -iquote $(abspath src/voxel) -MMD -MP -c $< -o $@
 
+# The rooms of the cramped maps' battles, as metatile ids.
+build/voxel_battle_rooms.inc: scripts/gen_voxel_battle_rooms.py assets/voxel/battle_rooms.json $(ROOT)/data/layouts/layouts.json \
+		$(wildcard $(ROOT)/data/layouts/*/map.bin)
+	@mkdir -p $(@D)
+	"$(PYTHON)" scripts/gen_voxel_battle_rooms.py --output $@
+
+build/voxel/voxel_battle.o: build/voxel_battle_rooms.inc
+build/voxel/voxel_battle.o: FULLCFLAGS += -iquote $(abspath build)
+
 # Native translation unit: libctru headers, no game headers, -Werror like the
 # rest of the platform code.
 build/ctr_voxel.o: src/voxel/ctr_voxel.c Makefile full.mk
@@ -705,6 +721,10 @@ romfs/battle/hud.bin: scripts/gen_battle_hud.py
 	@mkdir -p $(@D)
 	"$(PYTHON)" scripts/gen_battle_hud.py --output $@
 
+romfs/textbox/box.bin: scripts/gen_textbox_art.py assets/textbox/letters.png
+	@mkdir -p $(@D)
+	"$(PYTHON)" scripts/gen_textbox_art.py --output $@
+
 # Optional #68 plane packs: no network calls and no source art copied.
 # The author distributes ready-to-use outline-free depth files separately.
 ifeq ($(STEREO_BATTLE),1)
@@ -804,7 +824,7 @@ VERIFY_HOST_CHECKS += verify-voxel-camera-pan
 verify-voxel-camera-pan: build/voxel_camera_pan_test.exe
 	./build/voxel_camera_pan_test.exe
 
-build/voxel_camera_pan_test.exe: tests/voxel_camera_pan_test.c src/voxel/voxel_camera.c src/voxel/voxel_camera.h
+build/voxel_camera_pan_test.exe: tests/voxel_camera_pan_test.c src/voxel/voxel_camera.c src/voxel/voxel_camera.h include/3ds_close_view.h
 	@mkdir -p $(@D)
 	$(HOSTCC) -std=c99 -O2 -Wall -Wextra -Werror -Iinclude -Isrc/voxel tests/voxel_camera_pan_test.c -lm -o $@
 
@@ -1117,10 +1137,50 @@ build/voxel_swoop_test.exe: tests/voxel_swoop_test.c src/voxel/voxel_swoop.c src
 	@mkdir -p $(@D)
 	$(HOSTCC) -std=c99 -O2 -Wall -Wextra -Werror -Isrc/voxel tests/voxel_swoop_test.c src/voxel/voxel_swoop.c -o $@
 
+VERIFY_HOST_CHECKS += verify-field-zoom
+.PHONY: verify-field-zoom
+verify-field-zoom: build/field_zoom_test.exe
+	./build/field_zoom_test.exe
+
+build/field_zoom_test.exe: tests/field_zoom_test.c src/3ds_field_zoom.c include/3ds_field_zoom.h
+	@mkdir -p $(@D)
+	$(HOSTCC) -std=c99 -O2 -Wall -Wextra -Werror -Iinclude tests/field_zoom_test.c src/3ds_field_zoom.c -o $@ -lm
+
+VERIFY_HOST_CHECKS += verify-textbox
+.PHONY: verify-textbox
+verify-textbox:
+	"$(PYTHON)" -B tests/textbox_test.py --cc "$(HOSTCC)" --python "$(PYTHON)"
+
+# This verifies the English pinned source data before the optional localization
+# stage, as in the native CI verification jobs.
+.PHONY: verify-split-trainer-moves
+VERIFY_HOST_CHECKS += verify-split-trainer-moves
+verify-split-trainer-moves:
+	"$(PYTHON)" -B tests/split_trainer_moves_test.py --tree "$(ROOT)" --cc "$(HOSTCC)"
+
+# The CI's runtime regressions, on this tree.
+.PHONY: verify-runtime-regressions
+VERIFY_HOST_CHECKS += verify-runtime-regressions
+verify-runtime-regressions:
+	"$(PYTHON)" -B tests/audio_regression_test.py --cc "$(HOSTCC)"
+	"$(PYTHON)" -B tests/settings_matrix_test.py --cc "$(HOSTCC)" --tree "$(ROOT)"
+	"$(PYTHON)" -B tests/video_transition_regression_test.py --cc "$(HOSTCC)"
+	"$(PYTHON)" -B tests/resource_budget_test.py --cc "$(HOSTCC)"
+
+# Which note keeps the sound channel, by the game's own src/music_player.c.
+.PHONY: verify-sound-priority
+VERIFY_HOST_CHECKS += verify-sound-priority
+verify-sound-priority: build/sound_priority_test.exe
+	./build/sound_priority_test.exe
+build/sound_priority_test.exe: tests/sound_priority_test.c $(ROOT)/src/music_player.c $(ROOT)/include/music_player.h $(ROOT)/include/sound_mixer.h $(ROOT)/include/gba/m4a_internal.h
+	@mkdir -p build
+	$(HOSTCC) -std=gnu11 -O1 -w -Wno-incompatible-pointer-types -Wno-int-conversion -DPORTABLE -DPLATFORM_3DS -DPORT_BRIDGE -DMODERN=1 -D__INTELLISENSE__ $(FULL_INCLUDES) -iquote $(ROOT)/src $< -o $@
+
 .PHONY: verify-voxel-sprite-slots
 VERIFY_HOST_CHECKS += verify-voxel-sprite-slots
 verify-voxel-sprite-slots: build/voxel_sprite_slots_test.exe
 	./build/voxel_sprite_slots_test.exe
+	"$(PYTHON)" -B tests/voxel_sprite_filter_test.py --cc "$(HOSTCC)"
 
 build/voxel_sprite_slots_test.exe: tests/voxel_sprite_slots_test.c src/voxel/voxel_sprite_slots.c src/voxel/voxel_sprite_slots.h
 	@mkdir -p $(@D)

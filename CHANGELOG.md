@@ -1,27 +1,149 @@
 # Changelog
 
-## 0.6.2 — 2027-01-01
+## Unreleased
 
+- 3D BATTLE: a new camera. It used to come so close that a clump of grass could
+  be as large as a trainer, and closer still in a small room. The world now has
+  the same size beside the Pokémon in every battle: the camera looks for a
+  clear place and never comes nearer. It looks from lower than before, nearer
+  to how the Pokémon are drawn, and rises only where something would stand in
+  the way: trees, walls and mountains no longer stand in front of a Pokémon.
+  Battles stay on the floor you stand on, the cycling road's deck included.
+- 3D BATTLE: where there is no space for a battle - the mazes of the Gyms,
+  corridors, the ship's cabins, the Battle Pyramid, the narrowest tunnels of
+  the caves - the battle is fought in an open room made of that place's own
+  floor and wall. A Gym's has its badge, its statues and its own furniture.
+- 3D BATTLE: Pokémon and trainers cast their own shadow on the ground, which
+  falls as the hour's sun or moon has it, instead of a blurred oval. A Pokémon
+  that flies has its shadow under it, and no longer the game's small one too.
+- 3D BATTLE: what is behind the Pokémon is softly out of focus (with the
+  option BLUR on).
+- TEXT BOX (OPTIONS > GENERAL > SYSTEM): the box of conversations, signs and
+  PokéNav calls is a little larger, with a new, smoother letter and a redrawn
+  arrow, LIGHT or DARK. LIGHT GBA and DARK GBA keep the game's own letter in
+  the same box, and CLASSIC is the box as it was. Battle messages take the
+  letter as well, on a darker panel, and NPC NAMES has a new tag for each box,
+  CLASSIC too. The lines break where they always did, and the larger box takes
+  about as long to draw as the old one. Other windows, such as your money's,
+  stay as they are.
+- 2D ZOOM (OPTIONS > GENERAL > SYSTEM, off by default): the 2D world, outdoors and
+  indoors, at exactly twice its size, each pixel of the game a clean 2x2 block
+  of the screen. Text boxes, menus, the names of places and battles stay as
+  they are. The camera moves in and out smoothly when you change the option,
+  and pulls back to the normal size before it flies into the voxel world.
+- The moving trucks of Littleroot Town are blue again. ROUTE 101's ZIGZAGOON,
+  which the wider views already show from the town, gave them its orange. The
+  same could happen to any two of the characters and objects that share those
+  colours, such as your rival: now each keeps its own.
+- PROF. BIRCH and the ZIGZAGOON chasing him are no longer seen on ROUTE 101
+  before you go to his rescue, nor do they jump to another place as the scene
+  begins: they come running out of the tall grass.
+- Shops: BUY has the new interface. It is laid out as the BAG, on the touch
+  screen: the goods with their prices, the picture and the description of the
+  one chosen, your money and how many you already have, then how many to buy
+  with the total, and YES or NO. It works by touch or with the buttons alone,
+  in Poké Marts, the department store and its sales, the herb shop and the
+  decoration shops, which show each decoration.
+- Shops: with CLASSIC MENUS on, the original BUY screen is in the same framed
+  window as the bag and the party menu instead of over the whole bottom screen.
+  Behind it is the bag's striped background.
+- In the BAG and the shops, Left and Right also choose between YES and NO, and
+  the answer the buttons are on is outlined.
 - Voxel: the outdoor world comes ready made in the data pack. The console used
   to build every piece of land as you came near it; now it reads it from the SD
   card, so less of the world is seen being made as you walk, ride or fly, above
   all on an Old 3DS. Interiors, and land that differs from what was
   prepared, are still built on the console. The data pack must be built again,
   and is about 17 MB larger.
+- Voxel: the Pokémon Centers and the Marts, the cycling road's gatehouses, the
+  Winstrates' house and the two cable car stations have the shape their
+  drawing shows. The Center's and the Mart's corners are cut as drawn, their
+  roof slopes in on every side and the Center's arch runs the whole of it; the
+  gatehouses' parapet lies flat on the roof; the stations have their eaves and
+  the whole of their slope. Their models are by nintynuts.
 - Voxel: smoother in 3D and with SHADOW QUALITY HIGH. The land is recorded once
   for both eyes and for many frames, the console's graphics chip starts on it
   sooner, and what is out of the picture is not drawn: fewer late frames on an
   Old 3DS.
+- Voxel: in 3D, rooms such as the Pokémon Centers no longer go black after a
+  step or two, with only the characters left.
 - Voxel: when the console's graphics chip stops answering, the game resets it
   and goes on instead of standing still for good.
+- Voxel: the floors of the Battle Pyramid are drawn whole, each in its own
+  colours. The player stood in the dark with no maze around, or the floor was
+  shown in 2D.
+- In a cave that needs Flash and in the Battle Pyramid, the 2D view in 3D has
+  its circle of light back instead of showing the map lit whole, and so has the
+  change between the 3D world and the 2D view.
 - Voxel: Meteor Falls shows its modelled caves. They were announced for 0.6.0,
   but the published versions left the models out and kept the older relief.
+- Voxel: the gyms of Fortree and Sootopolis are modelled anew. Fortree's green
+  columns are solid posts with their rounded caps, and its rails, its wall and
+  the leader's platform stand. In Sootopolis each tier is as tall as it is
+  drawn, in the gym and in the cave under it, with steps between its pillars
+  that appear when the ice is solved, and the fountains, the rocks, the
+  leader's platform and the ladder are whole from every side.
+- Voxel: the counters inside the buildings have the shape their drawing shows.
+  The Poké Marts' glass counter, whose front stood 15 pixels tall with the
+  glass and a strip of the clerk's floor upright in it, has the front drawn, 9
+  pixels, and the glass, the paper and the till lie at that height; the
+  Department Store's with it. So do those of the Pokémon Centers, the League,
+  Lilycove's museum, the flower shop, the Battle Tents, the Battle Dome and
+  Trainer Hill, with their corners cut or round, and none shows the floor
+  through it.
+- Voxel: inside the buildings, the chairs, armchairs, sofas, benches and stools
+  that were drawn on the floor stand: the Battle Frontier's lounges, Scott's
+  house, the contest lobby and hall, the fan clubs, the Game Corner, the
+  Weather Institute, the Safari Zone's entrance, the department store's roof,
+  the harbours, the cable car stations, Mossdeep's Game Corner, the Trade
+  Center, the Day Care, the flower shop, the S.S. Tidal and the Abandoned Ship.
+  A rug goes on under the furniture on it.
+- Voxel: the Battle Pike's pillars, the Battle Frontier's terminals and notice
+  boards, the Trade Center's machine, the boxes in the moving truck, Trainer
+  Hill's console and healing machine and the partitions of several rooms are
+  whole from every side.
+- Voxel: the escalators of the Pokémon Centers and the League are stairs, with
+  their steps and their glass sides, and go on through the wall up to the
+  floor above or down through the floor; they ended against a bare wall.
+- Voxel: the railings of the harbour, the shipyard, the cable car stations and
+  the department store's roof meet at their corners, and the shipyard's no
+  longer carry the floor and its stools on their sides. The dividers of the
+  Battle Tower's and the Battle Factory's lobbies reach the counter, and the
+  Day Care's table stands on its legs.
 - Voxel: a square of ground not ready yet is filled with its flat drawing
   instead of black while walking.
+- A closer view in the Gyms and other buildings whose maze or puzzle counts on
+  not seeing the whole of it, about as much as the original screen showed round
+  the player: the Gyms of Rustboro, Dewford, Mauville, Lavaridge, Petalburg,
+  Fortree and Mossdeep, the Trick House, the Aqua Hideout, New Mauville and the
+  Battle Pyramid. The 3D camera comes nearer and the 2D world is shown at x2
+  there; your 3D ANGLE, 3D ZOOM and 2D ZOOM stay as you set them.
+- Voxel: on a warp panel that leads to another place of the same map (the Gym of
+  Mossdeep, the Aqua Hideout) the camera goes there at once, instead of sliding
+  over the rooms in between.
 - STATUS IMMUNITY (OPTIONS > WORLD > MOVES, off by default): Electric types and
   Pokémon with Lightning Rod cannot be paralysed, as in later games. Link
   battles, the Battle Frontier and replays keep the original rule. By
   @mkrieger95 (pull request #369).
+- Windows and macOS builder: on start it looks for a newer release and, if
+  there is one, asks. UPDATE downloads it from GitHub, checks it and replaces
+  the builder, keeping the old one beside it; NOT NOW goes on with this
+  version. Nothing is downloaded or replaced without that click. It deletes
+  its old downloads and keeps one earlier copy at most. The builders
+  of 0.6.1 and older cannot do it: download this one by hand, once. By
+  @mkrieger95 (pull request #373).
+- PHYS/SPEC SPLIT also changes the opponents' moves while it is on: 81
+  trainers' Pokémon whose attacks had lost their point, and most sets of the
+  Battle Frontier (its rental Pokémon and Brains too), the Battle Tents and
+  many of Trainer Hill's, retuned for it. Only moves the Pokémon can learn in this
+  generation; species, levels, items and stats stay. With the option off, and
+  in link battles, every set is the original one. By @mkrieger95 (pull request
+  #379).
+- SPRITE FILTER (OPTIONS > 3D) has a third choice, SHARP: smooth edges with
+  less blur, for the small characters and Pokémon of the 3D world. PIXEL, the
+  default, and SMOOTH draw as before. By @mkrieger95 (pull request #378).
+- Settings: a damaged or overlong line of settings.txt is skipped whole, not
+  read as another setting. By @mkrieger95 (pull request #382).
 - MOVE EFFECT (OPTIONS > WORLD > MOVES, off by default): in battle each
   move's plate tells how it does against the foe, in the words the games have
   used since the seventh generation (SUPER EFFECTIVE, EFFECTIVE, NOT VERY
@@ -242,10 +364,6 @@
   box), or tap where to put what is in hand. The game still does every move,
   with its own messages and rules; the buttons work as before. CLASSIC MENUS
   keeps the original screen. By @luksgrin (pull request #352).
-- Building the game from source: Python 3.12 is the oldest supported and the
-  release is made with 3.15.3; the checks of each pull request reuse their
-  toolchain and run in parallel. By @mkrieger95 (pull requests #370, #371 and
-  #372).
 - The abandoned ship no longer crashes the game as the cracked floor of its
   storage room gives way and drops the player into the flooded hold. Reported
   on Discord.
@@ -275,6 +393,11 @@
 - Bottom screen: the Pokédex's picture no longer stays on the top screen when
   another section is opened (the party, the bag...) with the console short of
   memory. What was there before comes back, also after the PC boxes' card.
+- The EXP bar's sound is heard as it fills. Pressing a button to close the
+  message before it used to silence it. The same button sound also cut short
+  or silenced others that came right after it: using an item, turning on the
+  PC, opening and closing the PokéNav, turning a page of the Pokédex, paying
+  in a shop, a Pokémon fainting.
 - Link battles: a rare freeze at the start, when the sound changed its clock
   just as the game was waiting for it, can no longer happen.
 - Rayquaza's battle intro in the 2D overworld no longer fills the map with

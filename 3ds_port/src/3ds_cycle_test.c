@@ -12,6 +12,7 @@
  * are not saved, and the game is never saved.
  */
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "global.h"
 #include "main.h"
@@ -121,6 +122,9 @@ void CtrCycle_Input(CtrInputSample *sample)
  *   wait FRAMES
  *   flag N / unflag N        a flag of the save
  *   var N VALUE
+ *   gender N                 the player a boy (0) or a girl (1), from the next map on
+ *   pals                     every object on the map, its palette and whether
+ *                            the colours it is drawn with are its own, logged
  *   mon SLOT SPECIES LEVEL MOVE MOVE
  *   set KEY=VALUE            a setting (settings.txt's names), not saved
  *   clear                    the end of the League: the Hall of Fame, the
@@ -131,13 +135,36 @@ void CtrCycle_Input(CtrInputSample *sample)
  *                            each foe, the player's own stays full
  *   legend SPECIES           that legendary's battle (SPECIES_x), with its own
  *                            transition
+ *   stage KIND ID N          a battle looked at and left: KIND 0 that wild
+ *                            Pokemon (SPECIES_x), 1 that trainer (TRAINER_x),
+ *                            2 that wild Pokemon to the turns' first move.
+ *                            Pictures N with the first message up, N + 1 with
+ *                            the action menu and, of KIND 2, every 12 frames
+ *                            of the move from N + 2 to N + 9
  *   eat KIB                  the heap taken until that much is left of it
  *   left LINEAR VRAM         the GPU's memory taken until those KiB are left
  *   dock SCREEN FRAMES       a button of the bottom screen's dock (SCR_x), over
  *                            whatever is up, then nothing pressed for so long
  *   key KEYS FRAMES          those keys for 4 frames, the same way
+ *   tap X Y FRAMES           a touch of the bottom screen there, the same way
  *   boxes                    the PC's menu of the boxes
  *   sync                     SYNC CLOCK, the game's clock logged
+ *   seed                     the game's chance the same every run from here on,
+ *                            whatever a frame took: two builds' people walk alike
+ *   weather N                that weather (WEATHER_x) at once
+ *   slider F                 the 3D slider fixed
+ *   avatar FLAGS             the player on a bike and so on (PLAYER_AVATAR_FLAG_x)
+ *   icon N                   that emote over the player (FLDEFF_x)
+ *   move N                   the first Pokemon's banner for that field move (FLDEFF_x)
+ *   fly GROUP NUM X Y        Fly, to that map
+ *   pyramid                  the Battle Pyramid: from its lobby a level 50
+ *                            challenge with the first three Pokemon, as its
+ *                            attendant starts one once they are chosen (it
+ *                            saves); from a floor, the next
+ *   shot N AFTER STEP COUNT  pictures to frames.raw (FRAME_DUMP=1 DUMP_ASKED=1)
+ *                            numbered from N, COUNT of them STEP frames apart,
+ *                            the first AFTER frames from now: the steps that
+ *                            follow go on meanwhile, over any screen
  *   quit
  *
  * Outside the field (a battle, the credits, the title) and while a script has
@@ -150,6 +177,9 @@ void CtrCycle_Input(CtrInputSample *sample)
 #include "rtc.h"
 #include "field_player_avatar.h"
 #include "fieldmap.h"
+#include "event_object_movement.h"
+#include "palette.h"
+#include "sprite.h"
 int GameClear(void);
 void *linearAlloc(size_t size);
 void *vramAlloc(size_t size);
@@ -166,11 +196,64 @@ void ShowPokemonStorageSystemPC(void);
 #include "save.h"
 #include "script.h"
 
+#include "field_effect.h"
+#include "field_weather.h"
+#include "random.h"
+#include "constants/field_effects.h"
+#include "battle_pyramid.h"
+#include "load_save.h"
+#include "party_menu.h"
+#include "constants/battle_frontier.h"
+
+extern const u8 BattleFrontier_BattlePyramidLobby_EventScript_SaveBeforeChallenge[];
+extern const u8 BattlePyramid_WarpToNextFloor[];
+
+extern unsigned gCtrDumpAsked __attribute__((weak)); /* video/present.inc, DUMP_ASKED=1 */
+static struct { u32 frame; int number, step, count; } sShots[8];
+
 static char sLine[80];
 static FILE *sSteps;
+
+/* stage: a battle's pictures, one camera after another */
+#include "script_pokemon_util.h"
+#include "battle_gfx_sfx_util.h"
+#include "window.h"
+#include "battle_anim.h"
+const u8 *const *Port_BattleAnimPlaying(u16 *id);
+static u32 sStageFrames, sStageMenu, sStageMove;
+static bool8 sStageOn, sStageSecond, sStageFight;
+static int sStageShot;
 static u32 sFrame, sFieldFrames, sLeft;
 static u16 sKeys, sHeld;
-static bool8 sMash, sDone, sNew;
+static bool8 sMash, sDone, sNew, sSeeded;
+static u32 sTouchUntil;
+static u16 sTouchX, sTouchY;
+
+/* The colours of the palette each object is drawn with, against its own. */
+static void ReportObjectPalettes(void)
+{
+    for (u32 i = 0; i < OBJECT_EVENTS_COUNT; ++i)
+    {
+        const struct ObjectEvent *object = &gObjectEvents[i];
+        const struct ObjectEventGraphicsInfo *info;
+        const struct Sprite *sprite;
+        const u16 *own, *drawn;
+        u8 ext;
+
+        if (!object->active) continue;
+        info = GetObjectEventGraphicsInfo(object->graphicsId);
+        sprite = &gSprites[object->spriteId];
+        ext = GetSpriteExtPalette(sprite);
+        own = ObjectEventPaletteByTag(info->paletteTag);
+        if (own != NULL) own = Port_ResolveAssetPointerSized(own, PLTT_SIZE_4BPP);
+        drawn = &gPlttBufferUnfaded[ext != 0xFF ? PLTT_EXT_ID(ext) : OBJ_PLTT_ID(sprite->oam.paletteNum)];
+        CtrLog_Write(CTR_LOG_GAME, "FIELD pals: object %lu of map %d.%d, gfx %d at %d,%d: tag %04x in %s %d: %s",
+                     (unsigned long)i, object->mapGroup, object->mapNum, object->graphicsId,
+                     object->currentCoords.x - MAP_OFFSET, object->currentCoords.y - MAP_OFFSET, info->paletteTag,
+                     ext != 0xFF ? "ext" : "slot", ext != 0xFF ? ext : sprite->oam.paletteNum,
+                     own == NULL ? "no table palette" : memcmp(own, drawn, PLTT_SIZE_4BPP) == 0 ? "its own" : "WRONG COLOURS");
+    }
+}
 
 static void FieldStep(void)
 {
@@ -198,6 +281,8 @@ static void FieldStep(void)
     else if (sscanf(sLine, "flag %i", &a) == 1) FlagSet(a);
     else if (sscanf(sLine, "unflag %i", &a) == 1) FlagClear(a);
     else if (sscanf(sLine, "var %i %d", &a, &b) == 2) VarSet(a, b);
+    else if (sscanf(sLine, "gender %d", &a) == 1) gSaveBlock2Ptr->playerGender = a;
+    else if (strncmp(sLine, "pals", 4) == 0) ReportObjectPalettes();
     else if (sscanf(sLine, "mon %d %d %d %d %d", &a, &b, &c, &d, &e) == 5)
     {
         CreateMon(&gPlayerParty[a], b, c, 31, TRUE, 0, OT_ID_PLAYER_ID, 0);
@@ -239,12 +324,38 @@ static void FieldStep(void)
         sWin = TRUE;
         sLeft = 60;
     }
+    else if (sscanf(sLine, "stage %d %d %d", &a, &b, &c) == 3)
+    {
+        sStageShot = c;
+        sStageOn = TRUE;
+        sStageFrames = sStageMenu = sStageMove = 0;
+        sStageSecond = FALSE;
+        sStageFight = a == 2;
+        /* (on the Seaside Cycling Road's deck, as its riders are: a cell of
+         * either level leaves a warped player under it) */
+        if (gObjectEvents[gPlayerAvatar.objectEventId].currentElevation == 0)
+            gObjectEvents[gPlayerAvatar.objectEventId].currentElevation = 4;
+        HealPlayerParty();
+        if (a != 1)
+        {
+            CreateScriptedWildMon(b, 30, 0);
+            BattleSetup_StartScriptedWildBattle();
+        }
+        else
+        {
+            gNoOfApproachingTrainers = 1;
+            gTrainerBattleOpponent_A = b;
+            BattleSetup_StartTrainerBattle();
+        }
+        sLeft = 60;
+    }
     else if (sscanf(sLine, "legend %d", &a) == 1)
     {
         CreateMon(&gEnemyParty[0], a, 70, 31, FALSE, 0, OT_ID_PLAYER_ID, 0);
         LockPlayerFieldControls();
         BattleSetup_StartLegendaryBattle();
         sLeft = 60;
+        sDocked = TRUE; /* (the keys that follow are pressed in it) */
     }
     else if (sscanf(sLine, "eat %d", &a) == 1)
     {
@@ -270,6 +381,58 @@ static void FieldStep(void)
         CtrLog_Write(CTR_LOG_GAME, "FIELD test: sync %lu, day %d %02d:%02d -> day %d %02d:%02d", (unsigned long)value,
                      was.days, was.hours, was.minutes, gLocalTime.days, gLocalTime.hours, gLocalTime.minutes);
     }
+    else if (strncmp(sLine, "seed", 4) == 0) sSeeded = TRUE;
+    else if (sscanf(sLine, "weather %d", &a) == 1) SetWeather(a);
+    else if (strncmp(sLine, "slider ", 7) == 0) CtrScenario_ForceSlider(strtof(sLine + 7, NULL));
+    else if (sscanf(sLine, "avatar %d", &a) == 1) SetPlayerAvatarTransitionFlags(a);
+    else if (sscanf(sLine, "icon %d", &a) == 1)
+    {
+        const struct ObjectEvent *player = &gObjectEvents[gPlayerAvatar.objectEventId];
+
+        gFieldEffectArguments[0] = player->localId;
+        gFieldEffectArguments[1] = player->mapNum;
+        gFieldEffectArguments[2] = player->mapGroup;
+        FieldEffectStart(a);
+    }
+    else if (sscanf(sLine, "move %d", &a) == 1)
+    {
+        gFieldEffectArguments[0] = 0;
+        FieldEffectStart(a);
+    }
+    else if (sscanf(sLine, "fly %d %d %d %d", &a, &b, &c, &d) == 4)
+    {
+        SetWarpDestination(a, b, WARP_ID_NONE, c, d);
+        ReturnToFieldFromFlyMapSelect();
+        sLeft = 60;
+    }
+    else if (strncmp(sLine, "pyramid", 7) == 0)
+    {
+        if (CurrentBattlePyramidLocation() == PYRAMID_LOCATION_FLOOR)
+            ScriptContext_SetupScript(BattlePyramid_WarpToNextFloor);
+        else
+        {
+            VarSet(VAR_FRONTIER_FACILITY, FRONTIER_FACILITY_PYRAMID);
+            VarSet(VAR_FRONTIER_BATTLE_MODE, FRONTIER_MODE_SINGLES);
+            SavePlayerParty();
+            gSaveBlock2Ptr->frontier.lvlMode = FRONTIER_LVL_50;
+            for (e = 0; e < FRONTIER_PARTY_SIZE; ++e)
+                gSelectedOrderFromParty[e] = e + 1;
+            ScriptContext_SetupScript(BattleFrontier_BattlePyramidLobby_EventScript_SaveBeforeChallenge);
+        }
+        sLeft = 60;
+    }
+    else if (sscanf(sLine, "shot %d %d %d %d", &a, &b, &c, &d) == 4)
+    {
+        for (e = 0; e < (int)ARRAY_COUNT(sShots); ++e)
+            if (sShots[e].count == 0)
+            {
+                sShots[e].frame = sFrame + b + 1;
+                sShots[e].number = a;
+                sShots[e].step = c;
+                sShots[e].count = d;
+                break;
+            }
+    }
     else if (strncmp(sLine, "quit", 4) == 0)
     {
         sDone = TRUE;
@@ -278,17 +441,77 @@ static void FieldStep(void)
     }
 }
 
+/* The stage's battle, a frame of it: true while A is to be pressed. */
+static bool8 StageFrame(void)
+{
+    u16 id;
+
+    ++sStageFrames;
+    if (sStageFrames == 370) gCtrDumpAsked = sStageShot;
+    if (sStageFrames < 376) return FALSE;
+    if (!sStageSecond)
+    {
+        /* On to the action menu: the turn's state holds there. */
+        sStageMenu = gBattleCommunication[0] == 2 && sStageFrames > 600 ? sStageMenu + 1 : 0;
+        if (sStageMenu == 130) gCtrDumpAsked = sStageShot + 1;
+        sStageSecond = sStageMenu == 136;
+        return sStageFrames % 16 < 2 && sStageMenu == 0;
+    }
+    if (sStageFight && sStageMove < 100 && sStageFrames < 2400)
+    {
+        /* A, A: fight, the first move; then the move's pictures. */
+        if (sStageMove == 0 && !(gAnimScriptActive && Port_BattleAnimPlaying(&id) != NULL))
+            return sStageFrames % 24 < 2;
+        if (++sStageMove % 12 == 0) gCtrDumpAsked = sStageShot + 1 + sStageMove / 12;
+        return FALSE;
+    }
+    CtrLog_Write(CTR_LOG_GAME, "FIELD stage: left after %lu frames", (unsigned long)sStageFrames);
+    sStageOn = FALSE;
+    gBattleOutcome = B_OUTCOME_RAN;
+    FreeAllWindowBuffers();
+    FreeMonSpritesGfx();
+    FreeBattleResources();
+    FreeBattleSpritesData();
+    ResetSpriteData();
+    gSpecialVar_Result = gBattleOutcome;
+    gMain.inBattle = FALSE;
+    gMain.callback1 = gPreBattleCallback1;
+    SetMainCallback2(gMain.savedCallback);
+    return FALSE;
+}
+
+/* The pictures whose turn it is (shot). */
+static void Shots(void)
+{
+    for (u32 i = 0; i < ARRAY_COUNT(sShots); ++i)
+        if (&gCtrDumpAsked != NULL && sShots[i].count != 0 && sFrame >= sShots[i].frame)
+        {
+            CtrLog_Write(CTR_LOG_GAME, "FIELD shot: picture %d", sShots[i].number);
+            ReportObjectPalettes();
+            gCtrDumpAsked = sShots[i].number++;
+            sShots[i].frame += sShots[i].step;
+            --sShots[i].count;
+        }
+}
+
 /* A step that waits for no field. */
 static bool8 AnyScreen(void)
 {
-    return strncmp(sLine, "dock ", 5) == 0 || strncmp(sLine, "key ", 4) == 0;
+    return strncmp(sLine, "dock ", 5) == 0 || strncmp(sLine, "key ", 4) == 0 || strncmp(sLine, "tap ", 4) == 0;
 }
 
 void CtrCycle_Frame(void)
 {
     ++sFrame;
+    Shots();
+    if (sSeeded) SeedRng(sFrame);
     sHeld = 0;
     if (sDone) return;
+    if (gMain.inBattle && sStageOn)
+    {
+        sHeld = StageFrame() ? 1 : 0;
+        return;
+    }
     if (gMain.inBattle && sWin)
     {
         if (gBattleMons[1].hp > 1) gBattleMons[1].hp = 1;
@@ -307,7 +530,7 @@ void CtrCycle_Frame(void)
     /* The dock's steps need no field: one after another, over any screen. */
     if (sDocked || AnyScreen())
     {
-        int screen, frames;
+        int screen, frames, x, y;
 
         if (sDocked)
         {
@@ -322,6 +545,15 @@ void CtrCycle_Frame(void)
             sDocked = TRUE;
             sKeys = screen;
             sLeft = sTap = frames;
+        }
+        else if (sscanf(sLine, "tap %d %d %d", &x, &y, &frames) == 3)
+        {
+            CtrLog_Write(CTR_LOG_GAME, "FIELD dock: tap %d,%d", x, y);
+            sDocked = TRUE;
+            sTouchX = x;
+            sTouchY = y;
+            sTouchUntil = sFrame + 6;
+            sLeft = frames;
         }
         else if (sDocked)
         {
@@ -339,6 +571,15 @@ void CtrCycle_Frame(void)
         return;
     }
     if (ArePlayerFieldControlsLocked() && sFrame % 40 < 2) sHeld = 1;
+    /* A map's own script that never ends here (the Battle Frontier's rooms). */
+    static u32 sLocked;
+    sLocked = ArePlayerFieldControlsLocked() ? sLocked + 1 : 0;
+    if (sLocked > 900)
+    {
+        sLocked = 0;
+        ScriptContext_Init();
+        UnlockPlayerFieldControls();
+    }
     if (++sFieldFrames < 90 || ArePlayerFieldControlsLocked()) return;
     if (!sNew)
     {
@@ -356,6 +597,12 @@ void CtrCycle_Frame(void)
 void CtrCycle_Input(CtrInputSample *sample)
 {
     sample->buttons |= sHeld;
+    if (sFrame < sTouchUntil)
+    {
+        sample->touchActive = true;
+        sample->touchX = sTouchX;
+        sample->touchY = sTouchY;
+    }
 }
 
 #elif defined(CTR_BATTLE_TEST)

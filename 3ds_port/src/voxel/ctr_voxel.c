@@ -43,6 +43,7 @@
 #include "voxel_atlas.h"
 #include "voxel_baked.h"
 #include "voxel_battle.h"
+#include "voxel_room.h"
 #include "voxel_camera.h"
 #include "voxel_entities.h"
 #include "voxel_regions.h"
@@ -367,6 +368,12 @@ static unsigned sViewSquares;    /* chunks the view rectangle spans (UpdateFrust
 static unsigned sWideHolesLeft;  /* holes inside the draft ring not drafted this frame */
 /* The fill (see there): the frame's flat squares and their vertices. */
 #define VOXEL_FILL_MAX 128u
+/* The same buffer holds the battle's room (BattleRoomBuild), which has no
+ * fills beside it: they are the outdoors'. */
+#define VOXEL_ROOM_QUADS 420u
+#define VOXEL_ROOM_PROPS 640u /* triangles of its furniture */
+#define VOXEL_ROOM_VERTICES (VOXEL_ROOM_QUADS * 6u + VOXEL_ROOM_PROPS * 3u)
+#define VOXEL_FILL_VERTICES (VOXEL_ROOM_VERTICES > VOXEL_FILL_MAX * 6u ? VOXEL_ROOM_VERTICES : VOXEL_FILL_MAX * 6u)
 static unsigned sFillCount;
 static VoxelGpuVertex *sFillGpu; /* VOXEL_FILL_MAX * 6, linear */
 
@@ -1038,13 +1045,20 @@ static float CameraTanX(void);
  * the middle camera's edge, with room to spare. */
 #define VOXEL_STEREO_CULL_SLACK 4.0f
 
+/* The near plane: a battle's long lens stands far back from a picture whose
+ * nearest ground is most of the way to its farthest, and the depth buffer's
+ * steps, which grow with the square of the distance over the near plane, would
+ * be wide enough there for what lies on the ground to fight it. */
+#define VOXEL_NEAR_SHARE 0.1f
+static float sNear = VOXEL_NEAR;
+
 static void CameraMatrices(C3D_Mtx *projection, C3D_Mtx *view, bool fit, int eye)
 {
     float screen, iod = eye >= 0 && sStereoSlider > 0.0f ? StereoIod(&screen) : 0.0f;
 
     Mtx_Persp(projection, C3D_AngleFromDegrees(sCamera.fov),
               (float)CTR_GAME_WIDTH / (float)CTR_GAME_HEIGHT,
-              VOXEL_NEAR, VOXEL_FAR, false);
+              sNear, VOXEL_FAR, false);
     if (iod > 0.0f)
     {
         /*
@@ -1216,7 +1230,7 @@ static void UpdateFrustum(void)
 
         Mtx_Persp(&projection, C3D_AngleFromDegrees(sCamera.fov),
                   widen * (float)CTR_GAME_WIDTH / (float)CTR_GAME_HEIGHT,
-                  VOXEL_NEAR, VOXEL_FAR, false);
+                  sNear, VOXEL_FAR, false);
         tanX *= widen;
     }
     Mtx_Multiply(&clip, &projection, &view);
@@ -1331,6 +1345,24 @@ static uint32_t sMapVersion, sUnannounced;
 static bool sDigestKnown;
 
 static int sMeshMapGroup = -1, sMeshMapNum = -1;
+/* ... and the tilesets it was drawn in. */
+static const void *sMeshPrimary, *sMeshSecondary;
+
+/*
+ * Another map than the one the last update placed - or the same one put
+ * together anew in other graphics, which is as much a new scene: from one
+ * floor of the Battle Pyramid the player warps to the next, the same map by
+ * its number (voxel_world.c PyramidFloorTileset). Taken for a walk within the
+ * map, its first frames were the 2D field, and the swoop from it showed the
+ * whole maze without its dark.
+ */
+static bool SceneChanged(int mapGroup, int mapNum)
+{
+    const VoxelMapInstance *here = VoxelWorld_Instance(0);
+
+    return mapGroup != sMeshMapGroup || mapNum != sMeshMapNum
+        || (here != NULL && (here->primaryTileset != sMeshPrimary || here->secondaryTileset != sMeshSecondary));
+}
 /* Worst overflow logged so far: reporting only the first one hid how far
  * over budget a town really goes, and whether a change has helped. */
 static unsigned sWorstDropped;
@@ -1343,8 +1375,8 @@ static float sLastBuildMs;
 static C3D_Tex sSpriteAtlas;
 /* SPRITE FILTER (OPTIONS, settings.txt voxel_sprite_filter, default off):
  * the atlas sampled bilinearly, its slots decoded for it (voxel_entities.c,
- * VoxelEntities_SetSmooth) and the cards' alpha test at a half. */
-static bool sSpriteSmooth;
+ * VoxelEntities_SetFilter) and the cards' alpha test at a half. */
+static VoxelSpriteFilter sSpriteFilter;
 #define VOXEL_SPRITE_SMOOTH_ALPHA 127   /* GREATER: alpha >= 128 of 255 */
 static C3D_Tex sTreeAtlas;
 /* The modelled buildings' own art, ground made transparent. Empty when
@@ -3429,7 +3461,7 @@ bool CtrVoxel_Init(void)
         goto fail;
     step = "fill buffer in linear memory";
     KeptInit();
-    sFillGpu = linearAlloc(VOXEL_FILL_MAX * 6u * sizeof(VoxelGpuVertex));
+    sFillGpu = linearAlloc(VOXEL_FILL_VERTICES * sizeof(VoxelGpuVertex));
     if (sFillGpu == NULL)
         goto fail;
     VoxelRegions_Init();
@@ -3462,8 +3494,8 @@ bool CtrVoxel_Init(void)
         goto fail;
     /* As SPRITE FILTER last left it: the slots keep its layout (Reset
      * below forgets their pictures, not the filter's). */
-    C3D_TexSetFilter(&sSpriteAtlas, sSpriteSmooth ? GPU_LINEAR : GPU_NEAREST,
-                     sSpriteSmooth ? GPU_LINEAR : GPU_NEAREST);
+    C3D_TexSetFilter(&sSpriteAtlas, sSpriteFilter ? GPU_LINEAR : GPU_NEAREST,
+                     sSpriteFilter ? GPU_LINEAR : GPU_NEAREST);
     C3D_TexSetWrap(&sSpriteAtlas, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     memset(sSpriteAtlas.data, 0, VOXEL_SPRITE_PIXELS * sizeof(uint16_t));
     VoxelEntities_Reset();
@@ -9590,6 +9622,8 @@ static float sVelocityX, sVelocityZ;
 /* Where the player stood last frame; moved with the coordinates on a crossing
  * (HandleMapChange), so that the heading carries across it. */
 static float sLastX, sLastZ;
+/* The player's square the frame before, for a warp within one map. */
+static float sLastTileX, sLastTileZ;
 
 static void TrackMotion(float x, float z, bool reset)
 {
@@ -10192,9 +10226,8 @@ static uint32_t InstanceSignature(void)
 /*
  * A battle's scenery is the world itself (3ds_video.c, RenderBattleWorld),
  * seen from a camera of its own: on the stage voxel_battle.c chooses near the
- * player, in the shot it chooses with it - lower and closer than the field's
- * (VOXEL_BATTLE_PITCH, _DISTANCE), or closer still where a room is too small
- * for that one - with nobody in it - the battle draws its own Pokemon and trainers, and the
+ * player, in the shot it chooses with it - lower than the field's, through a
+ * longer lens (VOXEL_BATTLE_PITCHES) - with nobody in it - the battle draws its own Pokemon and trainers, and the
  * sprites the billboards are decoded from are the battle's now. The camera
  * glides in from where the field left it while the intro slides its scenery
  * in, which is what that slide was on the GBA.
@@ -10224,11 +10257,9 @@ static uint32_t InstanceSignature(void)
 /* An intro that never starts (a battle resumed without one): glide anyway. */
 #define VOXEL_BATTLE_INTRO_WAIT 150u
 /*
- * The stage search's slice per frame (VoxelBattle_StepStage): the 1120 cells
- * of the world it reads, then the spots it has to score whole - the ones a
- * shot could really stand in. An open map's search comes out at three frames
- * and the tightest room's at twenty (tests/voxel_stage_test.c), and no frame
- * does more work than eight spots.
+ * The stage search's slice per frame (VoxelBattle_StepStage): cells of the
+ * world it reads (an open place takes some 330, the tightest 1900), and the
+ * spots it scores whole. The curtain is closed meanwhile.
  */
 #define VOXEL_BATTLE_STAGE_CELLS 32u
 #define VOXEL_BATTLE_STAGE_SPOTS 8u
@@ -10241,10 +10272,25 @@ static struct
     VoxelCamera field;
     float targetX, targetZ, ground;
     /* The shot the stage search chose (VoxelBattle_StepStage). */
-    float pitch, distance;
+    float pitch, distance, fov;
+    bool landed;
     float shakeX, shakeY;
     CtrVoxelBattleIntro intro;
 } sBattle;
+
+/* The battle's room as it was built (BattleRoomBuild): from which atlas, where,
+ * and each page's first vertex. */
+static struct
+{
+    const VoxelAtlasSlot *atlas;
+    uint32_t generation, extension;
+    int x, z;
+    bool built;
+    unsigned first[VOXEL_ATLAS_PAGES + 1u];
+    /* Its furniture, after them, and the page of its texels. */
+    unsigned props;
+    int propPage;
+} sRoom;
 
 bool CtrVoxel_IsAvailableForBattle(void)
 {
@@ -10257,11 +10303,13 @@ void CtrVoxel_BeginBattle(void)
         return;
     memset(&sBattle, 0, sizeof(sBattle));
     sBattle.on = true;
+    sRoom.built = false;
     sBattle.field = sCamera;
     /* Until the stage is known the glide has not started, so these are not
      * yet read; the battle's own shot is what they would be. */
-    sBattle.pitch = VOXEL_BATTLE_PITCH;
-    sBattle.distance = VOXEL_BATTLE_DISTANCE;
+    sBattle.pitch = sCamera.pitch;
+    sBattle.distance = sCamera.distance;
+    sBattle.fov = sCamera.fov;
 }
 
 void CtrVoxel_EndBattle(void)
@@ -10270,6 +10318,7 @@ void CtrVoxel_EndBattle(void)
         return;
     sBattle.on = false;
     sCamera = sBattle.field;
+    sNear = VOXEL_NEAR;
     TrackMotion(sLastX, sLastZ, true);
     CtrLog_Write(CTR_LOG_VIDEO, "VOXEL battle over: the field's camera back");
 }
@@ -10312,7 +10361,7 @@ static void BattleCamera(void)
 {
     const float degrees = 3.14159265f / 180.0f;
     const VoxelCamera *from = &sBattle.field;
-    float u, p, q, t, arc, fov, punch, quake, k, x, z, ground, pitch, distance;
+    float u, p, q, t, arc, fov, punch, quake, k, x, z, ground, pitch, width, distance;
     CtrVoxelBattleIntro *intro = &sBattle.intro;
 
     if (sBattle.sliding || sBattle.frames >= VOXEL_BATTLE_INTRO_WAIT)
@@ -10331,17 +10380,17 @@ static void BattleCamera(void)
     z = from->targetZ + (sBattle.targetZ - from->targetZ) * t;
     ground = from->ground + (sBattle.ground - from->ground) * t;
     pitch = from->pitch + (sBattle.pitch - from->pitch) * t;
-    distance = from->distance + (sBattle.distance - from->distance) * t;
+    /* The two lenses differ: what travels is the width of ground the picture
+     * takes in at the target, and the distance follows from it and the lens. */
+    width = from->distance * tanf(from->fov * 0.5f * degrees);
+    width += (sBattle.distance * tanf(sBattle.fov * 0.5f * degrees) - width) * t;
     /* The crane: up over the world mid-flight, short of looking straight down. */
     pitch += VOXEL_BATTLE_CRANE * arc;
     if (pitch > VOXEL_BATTLE_CRANE_MAX && pitch > from->pitch)
         pitch = from->pitch > VOXEL_BATTLE_CRANE_MAX ? from->pitch : VOXEL_BATTLE_CRANE_MAX;
     /* The dolly zoom: narrower and further back, the target framed the same. */
-    fov = from->fov * (1.0f - VOXEL_BATTLE_VERTIGO * arc * arc);
-    if (arc > 0.0f)
-        distance *= tanf(from->fov * 0.5f * degrees) / tanf(fov * 0.5f * degrees);
-    else
-        fov = from->fov;
+    fov = (from->fov + (sBattle.fov - from->fov) * t) * (1.0f - VOXEL_BATTLE_VERTIGO * arc * arc);
+    distance = width / tanf(fov * 0.5f * degrees);
     /* The landing: a push in that springs back, and a quake dying away. */
     punch = q > 0.0f && q < 1.0f ? expf(-6.0f * q) * sinf(3.0f * 3.14159265f * q) : 0.0f;
     quake = q > 0.0f && q < 1.0f ? VOXEL_BATTLE_QUAKE * expf(-7.0f * q) : 0.0f;
@@ -10357,6 +10406,9 @@ static void BattleCamera(void)
     intro->impact = q > 0.0f && q < 1.0f ? expf(-5.0f * q) * (1.0f - q) : 0.0f;
     intro->bars = Smooth((float)sBattle.frames / VOXEL_BATTLE_BARS_IN) * (1.0f - Smooth((q - 0.35f) / 0.65f));
     intro->time = (float)sBattle.frames;
+    /* The room made of this one's tiles takes its place under the landing's
+     * flash, once the flight is over. */
+    sBattle.landed = p >= 1.0f;
     /*
      * BG3's scroll moves the scenery: a GBA pixel is CTR_BATTLE_ZOOM screen
      * pixels, and a screen pixel at the target this many tiles - across, and
@@ -10367,6 +10419,7 @@ static void BattleCamera(void)
     x += sBattle.shakeX * k;
     z += sBattle.shakeY * k / sinf(pitch * degrees);
     VoxelCamera_Frame(&sCamera, x, z, ground, pitch, distance);
+    sNear = fmaxf(VOXEL_NEAR, distance * VOXEL_NEAR_SHARE);
 }
 
 /* ── The Fly cinematic ─────────────────────────────────────────────────────── */
@@ -11814,17 +11867,17 @@ static void BillboardsMake(void)
 
         if (sFrame >= sFilterRead || sFilterRead - sFrame > 8u)
         {
-            bool smooth = CtrSettings_GetInt("voxel_sprite_filter", 0) != 0;
+            VoxelSpriteFilter mode = VoxelSlots_FilterMode(CtrSettings_GetInt("voxel_sprite_filter", 0));
 
             sFilterRead = sFrame + 8u;
-            if (smooth != sSpriteSmooth)
+            if (mode != sSpriteFilter)
             {
-                GPU_TEXTURE_FILTER_PARAM filter = smooth ? GPU_LINEAR : GPU_NEAREST;
+                GPU_TEXTURE_FILTER_PARAM filter = mode != VOXEL_SPRITE_FILTER_NEAREST ? GPU_LINEAR : GPU_NEAREST;
 
-                sSpriteSmooth = smooth;
+                sSpriteFilter = mode;
                 C3D_TexSetFilter(&sSpriteAtlas, filter, filter);
-                VoxelEntities_SetSmooth(smooth);
-                CtrLog_Write(CTR_LOG_VIDEO, "VOXEL: sprite filter %s", smooth ? "ON" : "OFF");
+                VoxelEntities_SetFilter(mode);
+                CtrLog_Write(CTR_LOG_VIDEO, "VOXEL: sprite filter %u", (unsigned)mode);
             }
         }
     }
@@ -12275,7 +12328,7 @@ static bool UpdatePlace(bool ahead)
     else
         VoxelEntities_GetPlayerWorldPos(&smoothX, &smoothZ);
 
-    mapChanged = mapGroup != sMeshMapGroup || mapNum != sMeshMapNum;
+    mapChanged = SceneChanged(mapGroup, mapNum);
     if (mapChanged)
     {
         for (unsigned a = 0; a < VOXEL_ATLAS_SLOTS; ++a)
@@ -12292,9 +12345,23 @@ static bool UpdatePlace(bool ahead)
     }
     else if (!sBattle.on)
     {
-        VoxelCamera_SetGround(&sCamera, VoxelEntities_PlayerGround(), 0);
-        VoxelCamera_Update(&sCamera, smoothX, smoothZ);
+        /* A warp to another place of the same map (the warp panels of a Gym
+         * or a hideout) is a cut too: the camera slid there through the
+         * fade, over the rooms in between. */
+        if (fabsf(playerX - sLastTileX) > VOXEL_CROSSING_STEP || fabsf(playerZ - sLastTileZ) > VOXEL_CROSSING_STEP)
+        {
+            cut = true;
+            VoxelCamera_SetGround(&sCamera, VoxelEntities_PlayerGround(), 1);
+            VoxelCamera_Snap(&sCamera, smoothX, smoothZ);
+        }
+        else
+        {
+            VoxelCamera_SetGround(&sCamera, VoxelEntities_PlayerGround(), 0);
+            VoxelCamera_Update(&sCamera, smoothX, smoothZ);
+        }
     }
+    sLastTileX = playerX;
+    sLastTileZ = playerZ;
     /* The swoop to or from the 2D field, on top of the player's pose. */
     if (!sBattle.on)
         VoxelCamera_Swoop(&sCamera, sSwoop);
@@ -12323,7 +12390,7 @@ static bool UpdatePlace(bool ahead)
             sBattle.begun = true;
             sBattle.chosen = VoxelBattle_StepStage(VOXEL_BATTLE_STAGE_CELLS, VOXEL_BATTLE_STAGE_SPOTS,
                                                    &sBattle.targetX, &sBattle.targetZ, &sBattle.ground,
-                                                   &sBattle.pitch, &sBattle.distance);
+                                                   &sBattle.pitch, &sBattle.distance, &sBattle.fov);
             ms = MsSince(searchStart);
             ++sBattle.searchFrames;
             sBattle.searchMs += ms;
@@ -12362,6 +12429,8 @@ static bool UpdatePlace(bool ahead)
     RememberInstanceOrigins();
     sMeshMapGroup = mapGroup;
     sMeshMapNum = mapNum;
+    sMeshPrimary = inst->primaryTileset;
+    sMeshSecondary = inst->secondaryTileset;
     NotePart(PART_CROSSING, &partStart);
     LogParts();
     sPlaced.mapChanged = mapChanged;
@@ -16327,6 +16396,229 @@ static void DrawFills(const VoxelLight *dapples)
     TerrainTexEnv(dapples);
 }
 
+/* ── The battle's room ──────────────────────────────────────────────────────── */
+
+/*
+ * Where no shot fits in a room, the battle stands in one made of its tiles
+ * (voxel_room.h): floor to both sides, its wall across the back, or the
+ * floor going off into the dark where the room has no wall to show. Some two
+ * hundred squares of the room's own atlas in place of its chunks and models.
+ * Placed where the flight ended, its floor at 0; built once, and again only
+ * if the atlas moves its metatiles.
+ */
+#define VOXEL_ROOM_DARK 7     /* rows more without a wall, into the dark */
+#define VOXEL_ROOM_SPARE 1    /* tiles round the picture, for its shakes */
+/* A stacked wall's pixel rows a tile: a little taller than wide, as the
+ * camera's pitch takes that much off it. */
+#define VOXEL_ROOM_STACK 19.0f
+
+static const BattleRoom *BattleRoomShown(void)
+{
+    return sBattle.on && sBattle.chosen && sBattle.landed ? VoxelBattle_Room() : NULL;
+}
+
+/* One metatile of the room, or the pixel rows of it from `from` to `to`, as
+ * its six vertices, if it is on this page. */
+static void RoomSquare(const VoxelAtlasSlot *atlas, unsigned page, unsigned id, float from, float to,
+                       const float at[4][3], float shadeA, float shadeB, unsigned *count)
+{
+    unsigned slot = atlas->map.slotOf[id];
+    float u0, v0, u1, v1;
+    VoxelVertex q[6];
+
+    if (slot == 0 || slot == VOXEL_SLOT_PENDING || slot == VOXEL_SLOT_ABSENT || *count + 6u > VOXEL_FILL_VERTICES)
+        return;
+    VoxelAtlas_SlotUV(slot - 1u, &u0, &v0, &u1, &v1);
+    if ((unsigned)(u0 * 0.5f) != page)
+        return;
+    u0 -= page * 2.0f;
+    u1 -= page * 2.0f;
+    v1 = v0 + (v1 - v0) * to / 16.0f;
+    v0 += (v1 - v0) * from / to;
+    q[0] = (VoxelVertex){at[0][0], at[0][1], at[0][2], u0, v0, shadeA};
+    q[1] = (VoxelVertex){at[1][0], at[1][1], at[1][2], u1, v0, shadeA};
+    q[2] = (VoxelVertex){at[2][0], at[2][1], at[2][2], u1, v1, shadeB};
+    q[3] = q[0];
+    q[4] = q[2];
+    q[5] = (VoxelVertex){at[3][0], at[3][1], at[3][2], u0, v1, shadeB};
+    Pack(q, 6, sFillGpu + *count);
+    *count += 6u;
+}
+
+/* The light of a row's north edge: whole with a wall behind it, gone by the
+ * last row of a floor that has none. */
+static float RoomLight(const BattleRoom *room, int z, int back)
+{
+    return room->columns != 0 ? 1.0f
+         : Clamp((float)(z - back + VOXEL_ROOM_DARK) / (float)(VOXEL_ROOM_DARK + 2), 0.0f, 1.0f);
+}
+
+/* What is at x, z in place of the plain floor or wall. */
+static unsigned RoomSpotAt(const BattleRoom *room, int x, int z, unsigned id)
+{
+    for (unsigned i = 0; i < room->spots; ++i)
+        if (room->spot[i].x == x && room->spot[i].z == z)
+            return room->spot[i].id;
+    return id;
+}
+
+/* What one piece may be before its doubles are taken out. */
+#define VOXEL_ROOM_SCRATCH 1024u
+
+/* Whether triangle `t` is among those from `first` on. */
+static bool RoomTriTwice(const VoxelVertex *v, unsigned first, unsigned count, const VoxelVertex *t)
+{
+    for (; first < count; first += 3u)
+        if (memcmp(&v[first], t, 3u * sizeof(*v)) == 0)
+            return true;
+    return false;
+}
+
+/* The furniture, from the map's own models: each whole, without the ground
+ * they have of their own, and once (a layout may place one over itself): on
+ * page `page` of the atlas, or VOXEL_ATLAS_PAGES for the models of the map's
+ * building page. */
+static unsigned RoomProps(const BattleRoom *room, const VoxelAtlasSlot *atlas, unsigned page, int back, unsigned at)
+{
+    const VoxelMapInstance *inst = VoxelWorld_Instance(0);
+    VoxelVertex *v, *piece;
+    unsigned count = 0;
+
+    if (room->props == 0 || (page == VOXEL_ATLAS_PAGES && sRoom.propPage < 0))
+        return 0;
+    v = malloc((VOXEL_ROOM_PROPS + VOXEL_ROOM_SCRATCH) * 3u * sizeof(*v));
+    if (v == NULL)
+        return 0;
+    piece = v + VOXEL_ROOM_PROPS * 3u;
+    for (unsigned i = 0; i < room->props; ++i)
+    {
+        const RoomProp *p = &room->prop[i];
+        int x = inst->originX + p->cellX, z = inst->originY + p->cellY;
+        unsigned first = count;
+        VoxelBuilder b;
+
+        if ((p->w != 0) != (page < VOXEL_ATLAS_PAGES))
+            continue;
+        VoxelBuilder_Init(&b, piece, VOXEL_ROOM_SCRATCH * 3u);
+        VoxelBuilder_SetOrigin(&b, x - p->x, z - p->z - back);
+        if (p->w != 0)
+        {
+            VoxelBuilder_SetAtlas(&b, &atlas->map);
+            VoxelMesh_EmitPieces(&b, inst, x, z, x + p->w, z + p->h);
+            for (unsigned k = 0; k < b.count; ++k)
+                piece[k].u -= page * 2.0f;
+        }
+        else
+            VoxelBuildings_EmitInstance(&b, inst, x, z, x + 1, z + 1);
+        for (const VoxelVertex *t = piece; t + 2 < piece + b.count && count < VOXEL_ROOM_PROPS * 3u; t += 3)
+            if ((t[0].y > 0.02f || t[1].y > 0.02f || t[2].y > 0.02f)
+             && (p->w == 0 || (t[0].u + t[1].u + t[2].u > 0.0f && t[0].u + t[1].u + t[2].u < 6.0f)) && !RoomTriTwice(v, first, count, t))
+            {
+                memcpy(&v[count], t, 3u * sizeof(*v));
+                count += 3u;
+            }
+    }
+    if (at + count > VOXEL_FILL_VERTICES)
+        count = (VOXEL_FILL_VERTICES - at) / 3u * 3u;
+    Pack(v, count, sFillGpu + at);
+    free(v);
+    return count;
+}
+
+static bool BattleRoomBuild(const BattleRoom *room)
+{
+    const VoxelAtlasSlot *atlas = VoxelWorld_Instance(0) != NULL ? FindAtlas(VoxelWorld_Instance(0)) : NULL;
+    int x0 = (int)floorf(sBattle.targetX), z0 = (int)floorf(sBattle.targetZ);
+    unsigned count = 0;
+    float backZ, frontZ, backHalf, frontHalf, tall, scale;
+    int back, front;
+
+    if (atlas == NULL || sFillGpu == NULL)
+        return false;
+    if (sRoom.built && sRoom.atlas == atlas && sRoom.generation == atlas->generation
+     && sRoom.extension == atlas->extension && sRoom.x == x0 && sRoom.z == z0)
+        return true;
+    sRoom.propPage = sHaveBuildings ? VoxelBuildings_PageOf(VoxelWorld_Instance(0)) : -1;
+    /* The wall stands on the row of ground that far up the picture. */
+    VoxelBattle_Ground(room->line, &backZ, &frontZ, &backHalf, &frontHalf, &tall);
+    scale = room->stacked ? 1.0f / VOXEL_ROOM_STACK : tall / (float)(room->top - room->bottom);
+    back = (int)floorf(backZ + 0.5f);
+    front = (int)floorf(frontZ) + VOXEL_ROOM_SPARE;
+    for (unsigned page = 0; page < VOXEL_ATLAS_PAGES; ++page)
+    {
+        sRoom.first[page] = count;
+        for (int z = room->columns != 0 ? back : back - VOXEL_ROOM_DARK; z <= front; ++z)
+        {
+            /* The picture widens with the distance. */
+            int half = (int)(frontHalf + (backHalf - frontHalf) * (float)(front - z) / (float)(front - back)) + 1
+                     + VOXEL_ROOM_SPARE;
+            float a = RoomLight(room, z, back), b = RoomLight(room, z + 1, back);
+
+            for (int x = -half; x < half; ++x)
+            {
+                unsigned row = (unsigned)(z - back);
+                unsigned id = room->columns == 0 || row > room->pools ? room->floor
+                            : row == room->pools ? room->foot : room->pool[row];
+
+                RoomSquare(atlas, page, RoomSpotAt(room, x, (int)row, id), 0.0f, 16.0f, (const float[4][3]){{x, 0, z}, {x + 1, 0, z}, {x + 1, 0, z + 1},
+                           {x, 0, z + 1}}, a, b, &count);
+            }
+        }
+        for (int half = (int)backHalf + 1 + VOXEL_ROOM_SPARE, x = -half; room->columns != 0 && x < half; ++x)
+            for (float foot = 0.0f; foot < tall && (foot == 0.0f || room->stacked);
+                 foot += (float)(room->top - room->bottom) * scale)
+                for (unsigned row = room->bottom / 16u; row * 16u < room->top; ++row)
+                {
+                    /* This metatile's share of the wall, in pixels from the foot. */
+                    float low = row * 16u > room->bottom ? row * 16.0f : room->bottom;
+                    float high = row * 16u + 16u < room->top ? row * 16.0f + 16.0f : room->top;
+                    float y0 = foot + (low - room->bottom) * scale, y1 = foot + (high - room->bottom) * scale;
+                    unsigned column = (unsigned)(x + half * (int)room->columns) % room->columns;
+
+                    RoomSquare(atlas, page, RoomSpotAt(room, x, -1 - (int)row, room->wall[row][column]),
+                               row * 16.0f + 16.0f - high, row * 16.0f + 16.0f - low,
+                               (const float[4][3]){{x, y1, back}, {x + 1, y1, back},
+                               {x + 1, y0, back}, {x, y0, back}}, 1.0f, 1.0f, &count);
+                }
+        count += RoomProps(room, atlas, page, back, count);
+    }
+    sRoom.first[VOXEL_ATLAS_PAGES] = count;
+    sRoom.props = RoomProps(room, atlas, VOXEL_ATLAS_PAGES, back, count);
+    count += sRoom.props;
+    GSPGPU_FlushDataCache(sFillGpu, count * sizeof(VoxelGpuVertex));
+    sRoom.built = true;
+    sRoom.atlas = atlas;
+    sRoom.generation = atlas->generation;
+    sRoom.extension = atlas->extension;
+    sRoom.x = x0;
+    sRoom.z = z0;
+    CtrLog_Write(CTR_LOG_VIDEO, "VOXEL battle room: %u squares, floor %u, wall of %u, %u triangles of furniture",
+                 (count - sRoom.props) / 6u, room->floor, room->columns, sRoom.props / 3u);
+    return count != 0;
+}
+
+static void BattleRoomDraw(void)
+{
+    SetModelView(sRoom.x, sRoom.z);
+    BindVertices(sFillGpu);
+    for (unsigned page = 0; page < VOXEL_ATLAS_PAGES; ++page)
+        if (sRoom.first[page + 1u] > sRoom.first[page])
+        {
+            BindAtlas(AtlasTex((VoxelAtlasSlot *)sRoom.atlas, page));
+            C3D_DrawArrays(GPU_TRIANGLES, (int)sRoom.first[page], (int)(sRoom.first[page + 1u] - sRoom.first[page]));
+        }
+    if (sRoom.props != 0)
+    {
+        C3D_Tex *tex = BuildingPage(sRoom.propPage);
+
+        if (tex != NULL)
+        {
+            BindAtlas(tex);
+            C3D_DrawArrays(GPU_TRIANGLES, (int)sRoom.first[VOXEL_ATLAS_PAGES], (int)sRoom.props);
+        }
+    }
+}
+
 static void ReleaseGlowUnit(void)
 {
     sGlowStrength = 0.0f;
@@ -18969,6 +19261,22 @@ static void CitroPut(const CitroState *state)
     memcpy(C3D_BoolUnifsDirty, state->boolDirty, sizeof(state->boolDirty));
 }
 
+/*
+ * The constants a program is bound with wait for the next draw in a table of
+ * Citro3D's own, out of CitroState's reach: a list recorded outside the
+ * frame's took those of whatever was bound last - in 3D a program of the 2D's,
+ * and the world drawn from that list was black for as long as it was kept.
+ * So the list's program is bound anew before it, and after it this, for the
+ * program put back: one already bound is only told its constants again.
+ */
+static void CitroConstants(void)
+{
+    shaderProgram_s *program = *(shaderProgram_s **)(void *)(__C3D_Context + C3D_CONTEXT_STATE);
+
+    if (program != NULL)
+        C3D_BindProgram(program);
+}
+
 /* The list in the buffer ended as Citro3D ends one (C3Di_SplitFrame): its
  * bytes, or 0 without room - past the end GPUCMD leaves commands out. */
 static uint32_t ListEnd(void)
@@ -19029,6 +19337,7 @@ static void HeaderClose(void)
     sWorldOpen.open = false;
     CitroTake(&sHeader.done);
     CitroPut(&sHeader.was);
+    CitroConstants();
     GPUCMD_SetBuffer((u32 *)sHeader.buffer, sHeader.size, sHeader.offset);
 }
 
@@ -19456,6 +19765,7 @@ static void KeptAhead(void)
     GPUCMD_GetBuffer(&buffer, &size, &offset);
 
     memcpy(__C3D_Context + C3D_CONTEXT_STATE, sWorldOpen.start.context, sizeof(sWorldOpen.start.context));
+    CitroConstants();
     *flags = sWorldOpen.flags;
     memcpy(C3D_FVUnif[GPU_VERTEX_SHADER], sWorldOpen.start.uniforms, sizeof(was.uniforms));
     memset(C3D_FVUnifDirty, 0, sizeof(was.dirty));
@@ -19489,6 +19799,7 @@ static void KeptAhead(void)
 
     GPUCMD_SetBuffer((u32 *)buffer, size, offset);
     CitroPut(&was);
+    CitroConstants();
     sPlainBound = plain;
     sShadowOn = shadow;
     sShadowAtlasBound = atlas;
@@ -19840,7 +20151,12 @@ static void DrawWorld(C3D_RenderTarget *target, int eye)
      * (BindChunkVertices).
      */
     partStart = Port_ProfTick();
-    if (!sEarly.resume)
+    const BattleRoom *room = BattleRoomShown();
+    if (room != NULL && BattleRoomBuild(room))
+        BattleRoomDraw();
+    else
+        room = NULL;
+    if (!sEarly.resume && room == NULL)
         WorldListOpen(eye, &light, dapples, glowing);
     sDrawTicks[DRAW_SETUP] += Port_ProfTick() - drawStart;
     if (sEarly.drawing)
@@ -19849,7 +20165,9 @@ static void DrawWorld(C3D_RenderTarget *target, int eye)
             EarlyGive(eye, dapples);
         return;
     }
-    if (sEarly.resume)
+    if (room != NULL)
+        ; /* in place of all of it */
+    else if (sEarly.resume)
     {
         WorldListResume();
         if (sKeptAdds != 0)
@@ -20210,9 +20528,9 @@ static void DrawWorld(C3D_RenderTarget *target, int eye)
          * outline is the picture's own, smoothed, not grown by the mix;
          * still no blending, depth only where opaque. The x-ray quad above,
          * the shadows and the reflections are blended and keep any alpha. */
-        if (sSpriteSmooth) C3D_AlphaTest(true, GPU_GREATER, VOXEL_SPRITE_SMOOTH_ALPHA);
+        if (sSpriteFilter) C3D_AlphaTest(true, GPU_GREATER, VOXEL_SPRITE_SMOOTH_ALPHA);
         C3D_DrawArrays(GPU_TRIANGLES, 0, sSpriteVertices);
-        if (sSpriteSmooth) C3D_AlphaTest(true, GPU_GREATER, 0);
+        if (sSpriteFilter) C3D_AlphaTest(true, GPU_GREATER, 0);
         if (lying) C3D_DepthTest(true, GPU_GREATER, GPU_WRITE_ALL);
     }
     {
@@ -20492,7 +20810,7 @@ void CtrVoxel_Ahead(C3D_RenderTarget *target, float waitMs)
      || !VoxelWorld_InstancesAreCurrent())
         return;
     VoxelWorld_GetLocation(&mapGroup, &mapNum);
-    if (mapGroup != sMeshMapGroup || mapNum != sMeshMapNum)
+    if (SceneChanged(mapGroup, mapNum))
         return;
 #if CTR_VOXEL_LIGHTING
     {
